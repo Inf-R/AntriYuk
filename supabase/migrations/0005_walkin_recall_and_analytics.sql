@@ -245,22 +245,22 @@ begin
 
   return query
     select
-      d.day_date as queue_date,
+      d.day_ts::date as queue_date,
       count(t.id)::int as total,
       (count(t.id) filter (where t.status = 'done'))::int as done,
       (count(t.id) filter (where t.status = 'no_show'))::int as no_show
       from generate_series(
-        (p_end_date - interval '6 days')::date,
-        p_end_date,
+        (p_end_date - interval '6 days')::timestamp,
+        p_end_date::timestamp,
         interval '1 day'
-      )::date as d(day_date)
+      ) as d(day_ts)
       left join public.queue_sessions s
         on s.business_id = p_business_id
-       and s.queue_date = d.day_date
+       and s.queue_date = d.day_ts::date
       left join public.tickets t
         on t.session_id = s.id
-     group by d.day_date
-     order by d.day_date asc;
+     group by d.day_ts::date
+     order by d.day_ts::date asc;
 end $$;
 
 -- ============================================================
