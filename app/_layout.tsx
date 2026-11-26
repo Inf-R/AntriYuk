@@ -36,8 +36,9 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const firstSegment = segments[0];
-    const secondSegment = segments[1];
+    const segmentList: readonly string[] = segments;
+    const firstSegment = segmentList[0];
+    const secondSegment = segmentList[1];
     const inAuthGroup = firstSegment === '(auth)';
     const inCustomerGroup = firstSegment === '(pelanggan)';
     const inOwnerGroup = firstSegment === '(pemilik)';
