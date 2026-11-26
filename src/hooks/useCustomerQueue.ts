@@ -9,8 +9,12 @@ import {
   clearCachedActiveTicket,
   saveCachedActiveTicket,
 } from '@/db/sqlite';
+import {
+  escapeIlikePattern,
+  formatWibDateTime,
+  getTodayWibDateString,
+} from '@/lib/queueUtils';
 import { useSession } from '@/hooks/useSession';
-import { getTodayWibDateString } from '@/hooks/useOwnerSession';
 import type {
   BusinessCategory,
   Database,
@@ -21,48 +25,7 @@ import type {
 export type BusinessRow = Database['public']['Tables']['businesses']['Row'];
 export type TicketRow = Database['public']['Tables']['tickets']['Row'];
 
-/**
- * Meng-escape karakter wildcard Postgres LIKE/ILIKE (%, _, dan \)
- * agar input pencarian pengguna diperlakukan sebagai teks biasa.
- */
-export function escapeIlikePattern(raw: string): string {
-  return raw.replace(/([\\%_])/g, '\\$1');
-}
-
-/**
- * Memformat timestamp ISO menjadi tanggal dan jam dalam zona waktu WIB (UTC+7).
- */
-export function formatWibDateTime(isoString: string): string {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) {
-    return '-';
-  }
-  const wibOffsetMs = 7 * 60 * 60 * 1000;
-  const wib = new Date(date.getTime() + wibOffsetMs);
-
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
-
-  const day = String(wib.getUTCDate()).padStart(2, '0');
-  const month = months[wib.getUTCMonth()] ?? '';
-  const year = wib.getUTCFullYear();
-  const hours = String(wib.getUTCHours()).padStart(2, '0');
-  const minutes = String(wib.getUTCMinutes()).padStart(2, '0');
-
-  return `${day} ${month} ${year}, ${hours}:${minutes} WIB`;
-}
+export { escapeIlikePattern, formatWibDateTime };
 
 export interface BusinessListFilter {
   search: string;

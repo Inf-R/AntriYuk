@@ -7,6 +7,7 @@ import {
   type CachedActiveTicketRow,
 } from '@/db/sqlite';
 import { isNetworkError } from '@/lib/errors';
+import { formatWibHourMinute } from '@/lib/queueUtils';
 import { supabase } from '@/lib/supabase';
 import { useOnline } from '@/hooks/useOnline';
 import { useSession } from '@/hooks/useSession';
@@ -16,24 +17,8 @@ import {
 } from '@/hooks/useCustomerQueue';
 
 const FALLBACK_POLL_INTERVAL_MS = 15_000;
-const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 
-/**
- * Memformat ISO timestamp menjadi "HH:mm" dalam zona waktu WIB (UTC+7).
- */
-export function formatWibHourMinute(isoString: string | null | undefined): string {
-  if (!isoString) {
-    return '--:--';
-  }
-  const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) {
-    return '--:--';
-  }
-  const wib = new Date(parsed.getTime() + WIB_OFFSET_MS);
-  const hours = String(wib.getUTCHours()).padStart(2, '0');
-  const minutes = String(wib.getUTCMinutes()).padStart(2, '0');
-  return `${hours}:${minutes}`;
-}
+export { formatWibHourMinute };
 
 function mapCachedRowToPositionData(
   row: CachedActiveTicketRow

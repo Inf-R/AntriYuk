@@ -1,4 +1,7 @@
 import { Platform, Vibration } from 'react-native';
+import { formatQueueCallAnnouncement } from './queueUtils';
+
+export { formatQueueCallAnnouncement };
 
 interface ExpoSpeechModule {
   speak?: (text: string, options?: Record<string, unknown>) => void;
@@ -25,14 +28,6 @@ function getExpoSpeechModule(): ExpoSpeechModule | null {
   } catch {
     return null;
   }
-}
-
-export function formatQueueCallAnnouncement(
-  ticketNumber: number,
-  displayName: string
-): string {
-  const safeName = displayName.trim() || 'Pelanggan';
-  return `Nomor antrean ${ticketNumber}, atas nama ${safeName}, silakan menuju loket.`;
 }
 
 export function isVoiceCallSupported(): boolean {

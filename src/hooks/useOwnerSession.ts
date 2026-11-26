@@ -3,6 +3,12 @@ import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { useIsFocused } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  formatWibDateLabel,
+  formatWibTimeOnly,
+  getTodayWibDateString,
+  shiftWibDateString,
+} from '@/lib/queueUtils';
 import { supabase } from '@/lib/supabase';
 import type { Database, TicketSource, TicketStatus } from '@/types/database';
 
@@ -32,80 +38,14 @@ export interface OwnerSummaryData {
   avg_service_minutes: number | null;
 }
 
-const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 const FALLBACK_POLL_INTERVAL_MS = 15_000;
 
-const HARI_INDONESIA = [
-  'Minggu',
-  'Senin',
-  'Selasa',
-  'Rabu',
-  'Kamis',
-  'Jumat',
-  'Sabtu',
-] as const;
-
-const BULAN_INDONESIA = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'Mei',
-  'Jun',
-  'Jul',
-  'Agu',
-  'Sep',
-  'Okt',
-  'Nov',
-  'Des',
-] as const;
-
-/**
- * Menghasilkan tanggal hari ini dalam zona waktu WIB (Asia/Jakarta, UTC+7)
- * dengan format YYYY-MM-DD agar selaras dengan `(now() at time zone 'Asia/Jakarta')::date` di Postgres.
- */
-export function getTodayWibDateString(now: Date = new Date()): string {
-  const wibTime = new Date(now.getTime() + WIB_OFFSET_MS);
-  return wibTime.toISOString().slice(0, 10);
-}
-
-/**
- * Menggeser tanggal YYYY-MM-DD sebanyak `deltaDays` hari (mis. -1 untuk kemarin, +1 untuk besok).
- */
-export function shiftWibDateString(dateStr: string, deltaDays: number): string {
-  const baseUtc = new Date(`${dateStr}T00:00:00.000Z`);
-  const shifted = new Date(baseUtc.getTime() + deltaDays * 24 * 60 * 60 * 1000);
-  return shifted.toISOString().slice(0, 10);
-}
-
-/**
- * Memformat tanggal YYYY-MM-DD menjadi label ramah bahasa Indonesia (mis. "Selasa, 10 Nov 2026").
- */
-export function formatWibDateLabel(dateStr: string): string {
-  const parsed = new Date(`${dateStr}T00:00:00.000Z`);
-  if (Number.isNaN(parsed.getTime())) {
-    return dateStr;
-  }
-  const dayName = HARI_INDONESIA[parsed.getUTCDay()] ?? '';
-  const dayNum = String(parsed.getUTCDate()).padStart(2, '0');
-  const monthName = BULAN_INDONESIA[parsed.getUTCMonth()] ?? '';
-  const year = parsed.getUTCFullYear();
-  return `${dayName}, ${dayNum} ${monthName} ${year}`;
-}
-
-/**
- * Memformat timestamp ISO menjadi jam WIB singkat (mis. "14:05 WIB").
- */
-export function formatWibTimeOnly(isoString: string): string {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) {
-    return '-';
-  }
-  const wib = new Date(date.getTime() + WIB_OFFSET_MS);
-  const hours = String(wib.getUTCHours()).padStart(2, '0');
-  const minutes = String(wib.getUTCMinutes()).padStart(2, '0');
-  return `${hours}:${minutes} WIB`;
-}
+export {
+  getTodayWibDateString,
+  shiftWibDateString,
+  formatWibDateLabel,
+  formatWibTimeOnly,
+};
 
 export function useOwnerSession(businessId: string | null | undefined) {
   const todayWib = getTodayWibDateString();
