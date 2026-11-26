@@ -164,10 +164,10 @@ async function handleTicketUpdate(
     .eq('id', ticketId)
     .eq('status', 'called')
     .is('called_notified_at', null)
-    .select('id, customer_id, business_id, number')
+    .select('id, customer_id, business_id, number, recall_count')
     .maybeSingle();
 
-  if (claimErr || !claimedTicket) {
+  if (claimErr || !claimedTicket || !claimedTicket.customer_id) {
     return { sentCount: 0, invalidRemovedCount: 0 };
   }
 
@@ -192,15 +192,20 @@ async function handleTicketUpdate(
   }
 
   const graceMinutes = Number(business?.grace_minutes ?? 5);
+  const recallCount = Number(claimedTicket.recall_count ?? 0);
   const businessName =
     typeof business?.name === 'string' && business.name.length > 0
       ? business.name
       : 'Panggilan Antrean AntriYuk';
+  const bodyMessage =
+    recallCount > 0
+      ? `Panggilan ulang! Nomor #${claimedTicket.number} sedang ditunggu di loket (batas ${graceMinutes} menit).`
+      : `Giliran Anda sekarang! Datang dalam ${graceMinutes} menit`;
 
   const messages: ExpoPushMessage[] = tokens.map((token: string) => ({
     to: token,
     title: businessName,
-    body: `Giliran Anda sekarang! Datang dalam ${graceMinutes} menit`,
+    body: bodyMessage,
     sound: 'default',
     priority: 'high',
     channelId: ANDROID_CHANNEL_ID,
@@ -267,7 +272,12 @@ async function handleQueueSessionUpdate(
       (other) => Number(other.sort_key) < ticketSortKey
     ).length;
 
-    if (aheadCount <= 2 && ticket.near_notified_at === null) {
+    if (
+      aheadCount <= 2 &&
+      ticket.near_notified_at === null &&
+      typeof ticket.customer_id === 'string' &&
+      ticket.customer_id.length > 0
+    ) {
       // Klaim secara atomik agar tidak terkirim dua kali jika ada update serentak
       const { data: claimed } = await adminClient
         .from('tickets')

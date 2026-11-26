@@ -3,18 +3,24 @@ import {
   Alert,
   Animated,
   Easing,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useMyBusiness } from '@/hooks/useMyBusiness';
 import { useOnline } from '@/hooks/useOnline';
 import {
   formatWibTimeOnly,
+  type OwnerQueueItem,
   useCallNext,
   useCloseQueue,
   useFinishTicket,
@@ -22,10 +28,14 @@ import {
   useOpenQueue,
   useOwnerQueue,
   useOwnerSession,
+  useRecallTicket,
+  useTakeWalkinTicket,
 } from '@/hooks/useOwnerSession';
+import { BusinessQrModal } from '@/components/BusinessQrModal';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { getFriendlyErrorMessage } from '@/lib/errors';
-import { BUSINESS_CATEGORIES } from '@/lib/validation';
+import { speakQueueCall } from '@/lib/speech';
+import { BUSINESS_CATEGORIES, walkinGuestSchema } from '@/lib/validation';
 import { theme } from '@/lib/theme';
 import {
   Banner,
@@ -35,6 +45,7 @@ import {
   EmptyState,
   FadeInView,
   Icon,
+  Input,
   Screen,
   ScreenHeader,
   Skeleton,
@@ -44,6 +55,17 @@ import {
 } from '@/components/ui';
 
 const HERO_OVERLAP = 32;
+const OWNER_TTS_STORAGE_KEY = 'antriyuk_owner_tts_enabled';
+
+function isMissingMigrationRpc(err: unknown, rpcName: string): boolean {
+  if (typeof err !== 'object' || err === null) {
+    return false;
+  }
+  const code = 'code' in err && typeof err.code === 'string' ? err.code : '';
+  const msg =
+    'message' in err && typeof err.message === 'string' ? err.message : '';
+  return code === 'PGRST202' || msg.includes(rpcName);
+}
 
 function formatCountdown(remainingSeconds: number): string {
   const safeSeconds = Math.max(0, remainingSeconds);
@@ -85,10 +107,34 @@ export default function KelolaAntreanDashboardScreen() {
   const callNextMutation = useCallNext();
   const finishTicketMutation = useFinishTicket();
   const markNoShowMutation = useMarkNoShow();
+  const takeWalkinMutation = useTakeWalkinTicket();
+  const recallTicketMutation = useRecallTicket();
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [emptyQueueNotice, setEmptyQueueNotice] = useState<string | null>(null);
+  const [infoNotice, setInfoNotice] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [ttsEnabled, setTtsEnabled] = useState<boolean>(true);
+  const [showQrModal, setShowQrModal] = useState<boolean>(false);
+  const [showWalkinModal, setShowWalkinModal] = useState<boolean>(false);
+  const [guestNameInput, setGuestNameInput] = useState<string>('');
+  const [walkinError, setWalkinError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    void AsyncStorage.getItem(OWNER_TTS_STORAGE_KEY)
+      .then((val) => {
+        if (isMounted && val !== null) {
+          setTtsEnabled(val !== 'false');
+        }
+      })
+      .catch(() => {
+        // Pertahankan default true
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const calledTicket =
     queueItems.find((item) => item.status === 'called') ?? null;
@@ -201,7 +247,9 @@ export default function KelolaAntreanDashboardScreen() {
     closeQueueMutation.isPending ||
     callNextMutation.isPending ||
     finishTicketMutation.isPending ||
-    markNoShowMutation.isPending;
+    markNoShowMutation.isPending ||
+    takeWalkinMutation.isPending ||
+    recallTicketMutation.isPending;
 
   const isRefreshing = sessionRefetching || queueRefetching;
 
@@ -270,6 +318,7 @@ export default function KelolaAntreanDashboardScreen() {
     }
     setActionError(null);
     setEmptyQueueNotice(null);
+    setInfoNotice(null);
     try {
       const nextTicket = await callNextMutation.mutateAsync({
         businessId: business.id,
@@ -277,9 +326,99 @@ export default function KelolaAntreanDashboardScreen() {
       });
       if (nextTicket === null) {
         setEmptyQueueNotice('Tidak ada antrean menunggu');
+      } else if (ttsEnabled) {
+        const customerName =
+          queueItems.find((item) => item.ticket_id === nextTicket.id)
+            ?.display_name ??
+          nextTicket.guest_name ??
+          'Pelanggan';
+        speakQueueCall(nextTicket.number, customerName);
       }
     } catch (err: unknown) {
       setActionError(getFriendlyErrorMessage(err));
+    }
+  }
+
+  function handleToggleTts(): void {
+    const nextValue = !ttsEnabled;
+    setTtsEnabled(nextValue);
+    void AsyncStorage.setItem(
+      OWNER_TTS_STORAGE_KEY,
+      nextValue ? 'true' : 'false'
+    ).catch(() => {
+      // Abaikan error penyimpanan lokal
+    });
+  }
+
+  async function handleRecallTicket(ticket: OwnerQueueItem): Promise<void> {
+    if (isMutating || ticket.recall_count >= 3) {
+      return;
+    }
+    setActionError(null);
+    setEmptyQueueNotice(null);
+    setInfoNotice(null);
+
+    if (ttsEnabled) {
+      speakQueueCall(ticket.number, ticket.display_name);
+    }
+
+    try {
+      await recallTicketMutation.mutateAsync(ticket.ticket_id);
+      setInfoNotice(`Panggilan ulang nomor #${ticket.number} berhasil dikirim.`);
+    } catch (err: unknown) {
+      if (isMissingMigrationRpc(err, 'recall_ticket')) {
+        setInfoNotice(
+          'Suara panggilan diputar. Jalankan migrasi 0005_walkin_recall_and_analytics.sql di Supabase untuk mencatat riwayat panggil ulang.'
+        );
+      } else {
+        setActionError(getFriendlyErrorMessage(err));
+      }
+    }
+  }
+
+  function handleOpenWalkinModal(): void {
+    if (!isQueueOpen || isMutating) {
+      return;
+    }
+    setGuestNameInput('');
+    setWalkinError(null);
+    setShowWalkinModal(true);
+  }
+
+  async function handleSubmitWalkin(): Promise<void> {
+    if (!business || isMutating) {
+      return;
+    }
+    const parsed = walkinGuestSchema.safeParse({ guestName: guestNameInput });
+    if (!parsed.success) {
+      setWalkinError(
+        parsed.error.issues[0]?.message ?? 'Nama tamu walk-in wajib diisi.'
+      );
+      return;
+    }
+
+    setWalkinError(null);
+    setActionError(null);
+    setEmptyQueueNotice(null);
+    setInfoNotice(null);
+    try {
+      const created = await takeWalkinMutation.mutateAsync({
+        businessId: business.id,
+        guestName: parsed.data.guestName,
+      });
+      setShowWalkinModal(false);
+      setGuestNameInput('');
+      setInfoNotice(
+        `Tiket walk-in #${created.number} atas nama ${parsed.data.guestName} berhasil ditambahkan.`
+      );
+    } catch (err: unknown) {
+      if (isMissingMigrationRpc(err, 'take_walkin_ticket')) {
+        setWalkinError(
+          'Fitur Walk-In memerlukan migrasi 0005_walkin_recall_and_analytics.sql di Supabase.'
+        );
+      } else {
+        setWalkinError(getFriendlyErrorMessage(err));
+      }
     }
   }
 
@@ -354,6 +493,48 @@ export default function KelolaAntreanDashboardScreen() {
             </View>
             <StatusPill status={isQueueOpen ? 'open' : 'closed'} />
           </View>
+
+          <View style={styles.headerUtilsRow}>
+            <Pressable
+              onPress={() => setShowQrModal(true)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Tampilkan QR Code loket antrean"
+              style={({ pressed }) => [
+                styles.headerUtilBtn,
+                pressed ? styles.headerUtilBtnPressed : null,
+              ]}
+            >
+              <Icon
+                name="qr-code-outline"
+                size={15}
+                color={theme.colors.onInk}
+              />
+              <Text style={styles.headerUtilText}>QR Loket</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={handleToggleTts}
+              hitSlop={6}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: ttsEnabled }}
+              accessibilityLabel={`Suara panggilan otomatis ${ttsEnabled ? 'aktif' : 'mati'}`}
+              style={({ pressed }) => [
+                styles.headerUtilBtn,
+                ttsEnabled ? styles.headerUtilBtnActive : null,
+                pressed ? styles.headerUtilBtnPressed : null,
+              ]}
+            >
+              <Icon
+                name={ttsEnabled ? 'volume-high-outline' : 'volume-mute-outline'}
+                size={15}
+                color={theme.colors.onInk}
+              />
+              <Text style={styles.headerUtilText}>
+                Suara: {ttsEnabled ? 'Aktif' : 'Mati'}
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
         <FadeInView style={styles.bodyContent}>
@@ -420,6 +601,14 @@ export default function KelolaAntreanDashboardScreen() {
               tone="info"
               icon="information-circle"
               message={emptyQueueNotice}
+            />
+          ) : null}
+
+          {infoNotice ? (
+            <Banner
+              tone="info"
+              icon="volume-high-outline"
+              message={infoNotice}
             />
           ) : null}
 
@@ -527,9 +716,16 @@ export default function KelolaAntreanDashboardScreen() {
                 </View>
 
                 <View style={styles.calledCustomerBlock}>
-                  <Text style={styles.calledCustomerName}>
-                    {calledTicket.display_name}
-                  </Text>
+                  <View style={styles.nameWithBadgeRow}>
+                    <Text style={styles.calledCustomerName}>
+                      {calledTicket.display_name}
+                    </Text>
+                    {calledTicket.source === 'walk_in' ? (
+                      <View style={styles.walkinBadge}>
+                        <Text style={styles.walkinBadgeText}>Walk-In</Text>
+                      </View>
+                    ) : null}
+                  </View>
                   <Text
                     style={[
                       styles.calledSubtext,
@@ -542,6 +738,22 @@ export default function KelolaAntreanDashboardScreen() {
                   </Text>
                 </View>
               </View>
+
+              <Button
+                label={
+                  calledTicket.recall_count > 0
+                    ? `Panggil ulang (${calledTicket.recall_count}/3)`
+                    : 'Panggil ulang'
+                }
+                variant="secondary"
+                iconLeft="volume-high-outline"
+                onPress={() => {
+                  void handleRecallTicket(calledTicket);
+                }}
+                loading={recallTicketMutation.isPending}
+                disabled={isMutating || calledTicket.recall_count >= 3}
+                accessibilityLabel="Panggil ulang nomor yang sedang dilayani"
+              />
 
               {/* KONDISI B: Ada yang dipanggil dan masih ada yang menunggu */}
               {hasWaiting ? (
@@ -609,10 +821,33 @@ export default function KelolaAntreanDashboardScreen() {
               <Text style={styles.sectionTitle} accessibilityRole="header">
                 Daftar Antrean Aktif
               </Text>
-              <View style={styles.queueCountChip}>
-                <Text style={styles.queueCountText}>
-                  {queueItems.length} tiket
-                </Text>
+              <View style={styles.queueHeaderRight}>
+                <View style={styles.queueCountChip}>
+                  <Text style={styles.queueCountText}>
+                    {queueItems.length} tiket
+                  </Text>
+                </View>
+                {isQueueOpen ? (
+                  <Pressable
+                    onPress={handleOpenWalkinModal}
+                    disabled={isMutating}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel="Tambah pelanggan walk-in tanpa aplikasi"
+                    style={({ pressed }) => [
+                      styles.walkinAddChip,
+                      pressed ? styles.walkinAddChipPressed : null,
+                      isMutating ? styles.walkinAddChipDisabled : null,
+                    ]}
+                  >
+                    <Icon
+                      name="person-add-outline"
+                      size={14}
+                      color={theme.colors.white}
+                    />
+                    <Text style={styles.walkinAddText}>Walk-In</Text>
+                  </Pressable>
+                ) : null}
               </View>
             </View>
 
@@ -652,12 +887,19 @@ export default function KelolaAntreanDashboardScreen() {
                       </View>
 
                       <View style={styles.queueItemInfo}>
-                        <Text
-                          style={styles.queueCustomerName}
-                          numberOfLines={1}
-                        >
-                          {item.display_name}
-                        </Text>
+                        <View style={styles.nameWithBadgeRow}>
+                          <Text
+                            style={styles.queueCustomerName}
+                            numberOfLines={1}
+                          >
+                            {item.display_name}
+                          </Text>
+                          {item.source === 'walk_in' ? (
+                            <View style={styles.walkinBadge}>
+                              <Text style={styles.walkinBadgeText}>Walk-In</Text>
+                            </View>
+                          ) : null}
+                        </View>
                         <Text style={styles.queueTimeText}>
                           Diambil pukul {formatWibTimeOnly(item.created_at)}
                         </Text>
@@ -699,6 +941,92 @@ export default function KelolaAntreanDashboardScreen() {
           ) : null}
         </FadeInView>
       </ScrollView>
+
+      <BusinessQrModal
+        visible={showQrModal}
+        onClose={() => setShowQrModal(false)}
+        businessId={business.id}
+        businessName={business.name}
+        category={business.category}
+        address={business.address}
+      />
+
+      {/* MODAL TAMBAH PELANGGAN WALK-IN */}
+      <Modal
+        visible={showWalkinModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!takeWalkinMutation.isPending) {
+            setShowWalkinModal(false);
+          }
+        }}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <Card style={styles.modalCard}>
+            <View style={styles.modalIconWrap}>
+              <Icon
+                name="person-add-outline"
+                size={24}
+                color={theme.colors.primary}
+              />
+            </View>
+
+            <Text style={styles.modalTitle} accessibilityRole="header">
+              Tambah Pelanggan Walk-In
+            </Text>
+            <Text style={styles.modalDescription}>
+              Catat tamu yang datang langsung tanpa aplikasi ke dalam urutan
+              antrean resmi hari ini.
+            </Text>
+
+            {walkinError ? (
+              <Banner
+                tone="danger"
+                message={walkinError}
+                style={styles.modalErrorBanner}
+              />
+            ) : null}
+
+            <Input
+              label="Nama Tamu"
+              iconLeft="person-outline"
+              value={guestNameInput}
+              onChangeText={setGuestNameInput}
+              placeholder="Contoh: Ibu Sari"
+              maxLength={50}
+              autoCapitalize="words"
+              editable={!takeWalkinMutation.isPending}
+              accessibilityLabel="Nama tamu walk-in"
+              containerStyle={styles.modalInputWrap}
+            />
+
+            <View style={styles.modalButtons}>
+              <Button
+                label="Ambil Nomor Walk-In"
+                variant="primary"
+                iconLeft="ticket-outline"
+                onPress={() => {
+                  void handleSubmitWalkin();
+                }}
+                loading={takeWalkinMutation.isPending}
+                disabled={takeWalkinMutation.isPending || !isOnline}
+                accessibilityLabel="Simpan dan buat nomor antrean walk-in"
+              />
+              <Button
+                label="Batal"
+                variant="ghost"
+                onPress={() => setShowWalkinModal(false)}
+                disabled={takeWalkinMutation.isPending}
+                accessibilityLabel="Batal tambah pelanggan walk-in"
+              />
+            </View>
+          </Card>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -745,6 +1073,35 @@ const styles = StyleSheet.create({
   categoryAddress: {
     ...theme.typography.caption,
     color: theme.colors.onInkSecondary,
+  },
+  headerUtilsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.sm,
+    marginTop: theme.spacing.md,
+  },
+  headerUtilBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs + 2,
+    borderRadius: theme.radii.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  headerUtilBtnActive: {
+    backgroundColor: theme.colors.accent,
+    borderColor: theme.colors.accent,
+  },
+  headerUtilBtnPressed: {
+    opacity: 0.78,
+  },
+  headerUtilText: {
+    ...theme.typography.captionStrong,
+    color: theme.colors.onInk,
   },
   bodyContent: {
     paddingHorizontal: theme.spacing.screen,
@@ -873,7 +1230,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: theme.spacing.sm,
     marginBottom: theme.spacing.md,
+  },
+  queueHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
   },
   sectionTitle: {
     ...theme.typography.subtitle,
@@ -886,6 +1250,43 @@ const styles = StyleSheet.create({
   },
   queueCountText: {
     ...theme.typography.captionStrong,
+    color: theme.colors.primary,
+  },
+  walkinAddChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 36,
+    backgroundColor: theme.colors.primary,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: theme.radii.pill,
+  },
+  walkinAddChipPressed: {
+    opacity: 0.85,
+  },
+  walkinAddChipDisabled: {
+    opacity: 0.5,
+  },
+  walkinAddText: {
+    ...theme.typography.captionStrong,
+    color: theme.colors.white,
+  },
+  nameWithBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: theme.spacing.xs + 2,
+  },
+  walkinBadge: {
+    backgroundColor: theme.colors.primarySoft,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 2,
+    borderRadius: theme.radii.pill,
+  },
+  walkinBadgeText: {
+    ...theme.typography.captionStrong,
+    fontSize: 11,
     color: theme.colors.primary,
   },
   queueList: {
@@ -949,5 +1350,46 @@ const styles = StyleSheet.create({
   },
   closeSessionSub: {
     ...theme.typography.caption,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: theme.colors.overlay,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: theme.spacing.screen,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 420,
+  },
+  modalIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: theme.spacing.md,
+  },
+  modalTitle: {
+    ...theme.typography.subtitle,
+    fontSize: 20,
+    fontWeight: '700',
+    color: theme.colors.ink,
+    marginBottom: theme.spacing.xs,
+  },
+  modalDescription: {
+    ...theme.typography.body,
+    color: theme.colors.slateText,
+    marginBottom: theme.spacing.md,
+  },
+  modalErrorBanner: {
+    marginBottom: theme.spacing.md,
+  },
+  modalInputWrap: {
+    marginBottom: theme.spacing.lg,
+  },
+  modalButtons: {
+    gap: theme.spacing.xs,
   },
 });

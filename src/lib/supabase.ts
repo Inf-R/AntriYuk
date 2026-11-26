@@ -84,6 +84,20 @@ async function fetchWithTimeout(
   init?: RequestInit
 ): Promise<Response> {
   const controller = new AbortController();
+  const externalSignal = init?.signal;
+
+  const onExternalAbort = () => {
+    controller.abort(externalSignal?.reason);
+  };
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
   const timeoutId = setTimeout(() => {
     controller.abort(new Error('Network request timed out'));
   }, NETWORK_TIMEOUT_MS);
@@ -91,10 +105,11 @@ async function fetchWithTimeout(
   try {
     return await fetch(input, {
       ...init,
-      signal: init?.signal ?? controller.signal,
+      signal: controller.signal,
     });
   } finally {
     clearTimeout(timeoutId);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
   }
 }
 

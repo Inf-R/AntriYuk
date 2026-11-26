@@ -150,5 +150,25 @@ export const businessSearchFilterSchema = z.object({
 
 export type BusinessSearchFilterInput = z.infer<typeof businessSearchFilterSchema>;
 
+export const updateDisplayNameSchema = z.object({
+  displayName: z
+    .string()
+    .trim()
+    .min(1, 'Nama tampilan wajib diisi.')
+    .max(50, 'Nama tampilan maksimal 50 karakter.'),
+});
+
+export type UpdateDisplayNameInput = z.infer<typeof updateDisplayNameSchema>;
+
+export const walkinGuestSchema = z.object({
+  guestName: z
+    .string()
+    .trim()
+    .min(1, 'Nama tamu walk-in wajib diisi.')
+    .max(50, 'Nama tamu maksimal 50 karakter.'),
+});
+
+export type WalkinGuestInput = z.infer<typeof walkinGuestSchema>;
+
 
 

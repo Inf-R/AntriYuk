@@ -61,3 +61,7 @@ export { BottomTabs } from './BottomTabs';
 export type { BottomTabsProps, BottomTabItemConfig } from './BottomTabs';
 export { Stepper } from './Stepper';
 export type { StepperProps } from './Stepper';
+export { BarChart } from './BarChart';
+export type { BarChartItem, BarChartProps } from './BarChart';
+export { QrCodeView } from './QrCodeView';
+export type { QrCodeViewProps } from './QrCodeView';

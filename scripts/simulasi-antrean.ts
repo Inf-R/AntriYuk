@@ -346,7 +346,7 @@ async function runSimulation(): Promise<void> {
       .order('sort_key', { ascending: true });
 
     const realUserTicket = (sessionTickets ?? []).find(
-      (t) => !dummyIdSet.has(t.customer_id)
+      (t) => t.customer_id !== null && !dummyIdSet.has(t.customer_id)
     );
 
     // Pastikan 3 dummy pertama berstatus waiting di depan pengguna asli
@@ -419,7 +419,9 @@ async function runSimulation(): Promise<void> {
 
     const tickets = sessionTickets ?? [];
     const targetCustomerTicket =
-      tickets.find((t) => !dummyIdSet.has(t.customer_id)) ?? tickets[0];
+      tickets.find(
+        (t) => t.customer_id !== null && !dummyIdSet.has(t.customer_id)
+      ) ?? tickets[0];
 
     if (!targetCustomerTicket) {
       console.log(
@@ -521,7 +523,9 @@ async function runSimulation(): Promise<void> {
 
     const tickets = sessionTickets ?? [];
     const targetCustomerTicket =
-      tickets.find((t) => !dummyIdSet.has(t.customer_id)) ?? tickets[0];
+      tickets.find(
+        (t) => t.customer_id !== null && !dummyIdSet.has(t.customer_id)
+      ) ?? tickets[0];
 
     if (!targetCustomerTicket) {
       console.log(

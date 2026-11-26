@@ -292,6 +292,45 @@ async function runSecurityAudit(): Promise<void> {
       name: 'delete_my_account',
       invoke: async () => await unauthClient.rpc('delete_my_account'),
     },
+    {
+      name: 'list_businesses_with_queue',
+      invoke: async () =>
+        await unauthClient.rpc('list_businesses_with_queue', {
+          p_search: '',
+          p_category: 'semua',
+        }),
+    },
+    {
+      name: 'take_walkin_ticket',
+      invoke: async () =>
+        await unauthClient.rpc('take_walkin_ticket', {
+          p_business_id: dummyUuid,
+          p_guest_name: 'Tamu Uji',
+        }),
+    },
+    {
+      name: 'recall_ticket',
+      invoke: async () =>
+        await unauthClient.rpc('recall_ticket', {
+          p_ticket_id: dummyUuid,
+        }),
+    },
+    {
+      name: 'owner_hourly_stats',
+      invoke: async () =>
+        await unauthClient.rpc('owner_hourly_stats', {
+          p_business_id: dummyUuid,
+          p_date: '2026-11-11',
+        }),
+    },
+    {
+      name: 'owner_weekly_trend',
+      invoke: async () =>
+        await unauthClient.rpc('owner_weekly_trend', {
+          p_business_id: dummyUuid,
+          p_end_date: '2026-11-11',
+        }),
+    },
   ];
 
   const rpcResults: AnonRpcCheckResult[] = [];
@@ -381,7 +420,7 @@ async function runSecurityAudit(): Promise<void> {
   console.log(
     `[Audit Keamanan] Status akhir: ${
       allPassed
-        ? 'SEMUA LULUS (5/5 tabel ber-RLS, 14/14 RPC ditolak untuk anon)'
+        ? `SEMUA LULUS (${tableResults.length}/${tableResults.length} tabel ber-RLS, ${rpcResults.length}/${rpcResults.length} RPC ditolak untuk anon)`
         : 'ADA TEMUAN GAGAL'
     }`
   );

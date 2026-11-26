@@ -14,7 +14,11 @@ export type RpcErrorCode =
   | 'TICKET_NOT_FOUND'
   | 'INVALID_OUTCOME'
   | 'INVALID_TOKEN'
-  | 'UNAUTHENTICATED';
+  | 'UNAUTHENTICATED'
+  | 'INVALID_GUEST_NAME'
+  | 'CANNOT_RECALL'
+  | 'RECALL_LIMIT'
+  | 'RECALL_COOLDOWN';
 
 const ERROR_MESSAGES: Record<RpcErrorCode, string> = {
   QUEUE_CLOSED: 'Antrean sedang tutup',
@@ -36,6 +40,11 @@ const ERROR_MESSAGES: Record<RpcErrorCode, string> = {
   INVALID_OUTCOME: 'Status penyelesaian antrean tidak valid.',
   INVALID_TOKEN: 'Format token notifikasi perangkat tidak valid.',
   UNAUTHENTICATED: 'Sesi Anda telah berakhir. Silakan masuk kembali.',
+  INVALID_GUEST_NAME: 'Nama tamu walk-in harus diisi (1–50 karakter).',
+  CANNOT_RECALL: 'Hanya tiket yang sedang dipanggil yang dapat dipanggil ulang.',
+  RECALL_LIMIT:
+    'Batas panggilan ulang (maksimal 3 kali) untuk tiket ini sudah tercapai.',
+  RECALL_COOLDOWN: 'Tunggu 30 detik sebelum memanggil ulang nomor yang sama.',
 };
 
 const KNOWN_CODES = new Set<string>(Object.keys(ERROR_MESSAGES));

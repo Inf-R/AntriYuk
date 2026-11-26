@@ -13,8 +13,15 @@ import { theme } from '@/lib/theme';
 initSentry();
 
 function NavigationGuard({ children }: { children: React.ReactNode }) {
-  const { session, profile, ownerBusinessId, isLoading, isResettingPassword } =
-    useSession();
+  const {
+    session,
+    profile,
+    ownerBusinessId,
+    isLoading,
+    isResettingPassword,
+    pendingBusinessId,
+    setPendingBusinessId,
+  } = useSession();
   const {
     showBenefitPrompt,
     isRegistering,
@@ -35,6 +42,11 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
     const inCustomerGroup = firstSegment === '(pelanggan)';
     const inOwnerGroup = firstSegment === '(pemilik)';
     const inPrivacyPolicy = firstSegment === 'kebijakan-privasi';
+    const inDeepLinkBusiness = firstSegment === 'usaha';
+
+    if (inDeepLinkBusiness) {
+      return;
+    }
 
     // 1. Belum login -> arahkan ke /(auth)/login (izinkan tetap di (auth) atau kebijakan-privasi)
     if (!session) {
@@ -49,8 +61,17 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // 2. Pelanggan -> arahkan ke /(pelanggan)
+    // 2. Pelanggan -> arahkan ke /(pelanggan) atau tujuan deep link yang tertunda
     if (profile.role === 'customer') {
+      if (pendingBusinessId) {
+        const targetId = pendingBusinessId;
+        setPendingBusinessId(null);
+        router.replace({
+          pathname: '/(pelanggan)/usaha/[id]',
+          params: { id: targetId },
+        });
+        return;
+      }
       if (!inCustomerGroup && !inPrivacyPolicy) {
         router.replace('/(pelanggan)');
       }
@@ -59,6 +80,9 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
 
     // 3. Pemilik usaha
     if (profile.role === 'owner') {
+      if (pendingBusinessId) {
+        setPendingBusinessId(null);
+      }
       if (!ownerBusinessId) {
         // Pemilik tanpa usaha -> arahkan ke /(pemilik)/onboarding (izinkan akses profil untuk tombol Keluar)
         const onAllowedScreen =
@@ -82,6 +106,8 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
     ownerBusinessId,
     isLoading,
     isResettingPassword,
+    pendingBusinessId,
+    setPendingBusinessId,
     segments,
     router,
   ]);
@@ -151,6 +177,7 @@ export default function RootLayout() {
               <Stack.Screen name="(auth)" options={{ headerShown: false }} />
               <Stack.Screen name="(pelanggan)" options={{ headerShown: false }} />
               <Stack.Screen name="(pemilik)" options={{ headerShown: false }} />
+              <Stack.Screen name="usaha/[id]" options={{ headerShown: false }} />
               <Stack.Screen
                 name="kebijakan-privasi"
                 options={{ title: 'Kebijakan Privasi' }}

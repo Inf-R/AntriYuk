@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useMyBusiness, useUpdateBusiness } from '@/hooks/useMyBusiness';
 import { useOnline } from '@/hooks/useOnline';
 import { OfflineBanner } from '@/components/OfflineBanner';
+import { BusinessQrModal } from '@/components/BusinessQrModal';
 import { getFriendlyErrorMessage } from '@/lib/errors';
 import { BUSINESS_CATEGORIES, businessFormSchema } from '@/lib/validation';
 import { theme } from '@/lib/theme';
@@ -15,6 +16,7 @@ import {
   Chip,
   EmptyState,
   Input,
+  ListRow,
   Screen,
   ScreenHeader,
   Skeleton,
@@ -39,6 +41,7 @@ export default function PengaturanUsahaScreen() {
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [showQrModal, setShowQrModal] = useState(false);
 
   useEffect(() => {
     if (business) {
@@ -245,7 +248,28 @@ export default function PengaturanUsahaScreen() {
             disabled={isSaving}
           />
         </Card>
+
+        {/* Kartu 3: QR Code & Tautan Antrean */}
+        <Card padding="md" style={styles.qrCard}>
+          <ListRow
+            icon="qr-code-outline"
+            title="Tampilkan QR Code Loket"
+            subtitle="Bagikan tautan atau cetak QR agar pelanggan langsung masuk halaman usaha"
+            onPress={() => setShowQrModal(true)}
+            disabled={isSaving}
+            accessibilityLabel="Tampilkan QR Code loket antrean usaha"
+          />
+        </Card>
       </View>
+
+      <BusinessQrModal
+        visible={showQrModal}
+        onClose={() => setShowQrModal(false)}
+        businessId={business.id}
+        businessName={business.name}
+        category={business.category}
+        address={business.address}
+      />
     </Screen>
   );
 }
@@ -262,6 +286,9 @@ const styles = StyleSheet.create({
   },
   sectionCard: {
     gap: theme.spacing.lg,
+  },
+  qrCard: {
+    paddingVertical: theme.spacing.xs,
   },
   identityPreview: {
     flexDirection: 'row',

@@ -5,13 +5,16 @@ import {
   formatWibDateLabel,
   getTodayWibDateString,
   shiftWibDateString,
+  useOwnerHourlyStats,
   useOwnerSummary,
+  useOwnerWeeklyTrend,
 } from '@/hooks/useOwnerSession';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { getFriendlyErrorMessage } from '@/lib/errors';
 import { theme } from '@/lib/theme';
 import {
   Banner,
+  BarChart,
   Card,
   Chip,
   EmptyState,
@@ -21,6 +24,14 @@ import {
   Skeleton,
   StatTile,
 } from '@/components/ui';
+
+function formatShortDateWib(dateStr: string): string {
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) {
+    return dateStr;
+  }
+  return `${parts[2]}/${parts[1]}`;
+}
 
 export default function RingkasanPemilikScreen() {
   const todayWib = getTodayWibDateString();
@@ -36,13 +47,30 @@ export default function RingkasanPemilikScreen() {
   const {
     data: summary,
     isLoading: summaryLoading,
-    isRefetching,
+    isRefetching: summaryRefetching,
     error: summaryError,
-    refetch,
+    refetch: refetchSummary,
   } = useOwnerSummary(business?.id, selectedDate);
 
+  const {
+    data: hourlyStats,
+    isRefetching: hourlyRefetching,
+    refetch: refetchHourly,
+  } = useOwnerHourlyStats(business?.id, selectedDate);
+
+  const {
+    data: weeklyTrend,
+    isRefetching: weeklyRefetching,
+    refetch: refetchWeekly,
+  } = useOwnerWeeklyTrend(business?.id, selectedDate);
+
   const isToday = selectedDate === todayWib;
+  const isRefetching = summaryRefetching || hourlyRefetching || weeklyRefetching;
   const isBusy = businessLoading || summaryLoading || isRefetching;
+
+  async function handleRefreshAll(): Promise<void> {
+    await Promise.all([refetchSummary(), refetchHourly(), refetchWeekly()]);
+  }
 
   function handlePrevDay(): void {
     if (isBusy) {
@@ -111,6 +139,56 @@ export default function RingkasanPemilikScreen() {
       ? 'menit'
       : undefined;
 
+  const hourlyItems = hourlyStats?.items ?? [];
+  const peakHour = hourlyItems.reduce<(typeof hourlyItems)[number] | null>(
+    (best, curr) => {
+      if (!best || curr.ticket_count > best.ticket_count) {
+        return curr;
+      }
+      return best;
+    },
+    null
+  );
+
+  const hourlyChartItems = hourlyItems.map((item) => {
+    const hourLabel = `${String(item.hour_wib).padStart(2, '0')}:00`;
+    return {
+      key: String(item.hour_wib),
+      label: hourLabel,
+      value: item.ticket_count,
+      highlight: Boolean(peakHour && item.hour_wib === peakHour.hour_wib),
+      accessibilityLabel: `Pukul ${hourLabel} WIB, ${item.ticket_count} tiket`,
+    };
+  });
+
+  const weeklyItems = weeklyTrend?.items ?? [];
+  const weeklyTotals = weeklyItems.reduce(
+    (acc, item) => ({
+      total: acc.total + item.total,
+      done: acc.done + item.done,
+    }),
+    { total: 0, done: 0 }
+  );
+  const weeklyDoneRate =
+    weeklyTotals.total > 0
+      ? Math.round((weeklyTotals.done / weeklyTotals.total) * 100)
+      : 0;
+
+  const weeklyChartItems = weeklyItems.map((item) => {
+    const shortDate = formatShortDateWib(item.queue_date);
+    return {
+      key: item.queue_date,
+      label: shortDate,
+      value: item.total,
+      highlight: item.queue_date === selectedDate,
+      accessibilityLabel: `Tanggal ${item.queue_date}, total ${item.total} tiket`,
+    };
+  });
+
+  const showAnalyticsMigrationBanner = Boolean(
+    hourlyStats?.isMigrationMissing || weeklyTrend?.isMigrationMissing
+  );
+
   return (
     <Screen
       header={
@@ -123,7 +201,7 @@ export default function RingkasanPemilikScreen() {
         <RefreshControl
           refreshing={isRefetching}
           onRefresh={() => {
-            void refetch();
+            void handleRefreshAll();
           }}
           colors={[theme.colors.primary]}
         />
@@ -231,7 +309,7 @@ export default function RingkasanPemilikScreen() {
             message={getFriendlyErrorMessage(summaryError)}
             actionLabel="Coba Lagi"
             onAction={() => {
-              void refetch();
+              void handleRefreshAll();
             }}
           />
         ) : !hasData ? (
@@ -298,6 +376,74 @@ export default function RingkasanPemilikScreen() {
             </View>
           </View>
         )}
+
+        {showAnalyticsMigrationBanner ? (
+          <Banner
+            tone="info"
+            icon="bar-chart-outline"
+            message="Grafik analitik jam ramai dan tren 7 hari akan aktif setelah migrasi 0005_walkin_recall_and_analytics.sql dijalankan di Supabase."
+          />
+        ) : null}
+
+        {/* Grafik 1: Distribusi Antrean per Jam (WIB) */}
+        <Card style={styles.chartCard}>
+          <View style={styles.chartHeader}>
+            <View style={styles.chartTitleCol}>
+              <Text style={styles.chartTitle} accessibilityRole="header">
+                Distribusi Antrean per Jam
+              </Text>
+              <Text style={styles.chartSubtitle}>
+                Jumlah tiket masuk tiap jam (WIB)
+              </Text>
+            </View>
+            {peakHour && peakHour.ticket_count > 0 ? (
+              <View style={styles.chartBadge}>
+                <Icon
+                  name="flame-outline"
+                  size={13}
+                  color={theme.colors.primary}
+                />
+                <Text style={styles.chartBadgeText}>
+                  Jam tersibuk: {String(peakHour.hour_wib).padStart(2, '0')}:00
+                  WIB ({peakHour.ticket_count})
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          <BarChart
+            items={hourlyChartItems}
+            height={138}
+            emptyLabel="Belum ada aktivitas antrean per jam pada tanggal ini."
+          />
+        </Card>
+
+        {/* Grafik 2: Tren 7 Hari Terakhir */}
+        <Card style={styles.chartCard}>
+          <View style={styles.chartHeader}>
+            <View style={styles.chartTitleCol}>
+              <Text style={styles.chartTitle} accessibilityRole="header">
+                Tren 7 Hari Terakhir
+              </Text>
+              <Text style={styles.chartSubtitle}>
+                Perbandingan kunjungan hingga {formatWibDateLabel(selectedDate)}
+              </Text>
+            </View>
+            {weeklyTotals.total > 0 ? (
+              <View style={styles.chartBadge}>
+                <Text style={styles.chartBadgeText}>
+                  Total {weeklyTotals.total} tiket • {weeklyDoneRate}% selesai
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          <BarChart
+            items={weeklyChartItems}
+            height={142}
+            emptyLabel="Belum ada riwayat tren 7 hari."
+          />
+        </Card>
       </View>
     </Screen>
   );
@@ -366,5 +512,36 @@ const styles = StyleSheet.create({
   gridRow: {
     flexDirection: 'row',
     gap: theme.spacing.md,
+  },
+  chartCard: {
+    gap: theme.spacing.md,
+  },
+  chartHeader: {
+    gap: theme.spacing.xs + 2,
+  },
+  chartTitleCol: {
+    gap: 2,
+  },
+  chartTitle: {
+    ...theme.typography.subtitle,
+    fontSize: 17,
+  },
+  chartSubtitle: {
+    ...theme.typography.caption,
+  },
+  chartBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: theme.colors.primarySoft,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: theme.radii.pill,
+  },
+  chartBadgeText: {
+    ...theme.typography.captionStrong,
+    color: theme.colors.primary,
+    fontVariant: ['tabular-nums'],
   },
 });

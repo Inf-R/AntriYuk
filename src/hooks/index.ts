@@ -14,18 +14,27 @@ export {
   useOwnerSession,
   useOwnerQueue,
   useOwnerSummary,
+  useOwnerHourlyStats,
+  useOwnerWeeklyTrend,
   useOpenQueue,
   useCloseQueue,
   useCallNext,
   useFinishTicket,
   useMarkNoShow,
+  useTakeWalkinTicket,
+  useRecallTicket,
 } from './useOwnerSession';
 export type {
   QueueSessionRow,
   TicketRow,
   OwnerQueueItem,
   OwnerSummaryData,
+  HourlyStatItem,
+  OwnerHourlyStatsResult,
+  WeeklyTrendItem,
+  OwnerWeeklyTrendResult,
   CallNextVariables,
+  TakeWalkinVariables,
 } from './useOwnerSession';
 export {
   escapeIlikePattern,
@@ -40,6 +49,7 @@ export {
 } from './useCustomerQueue';
 export type {
   BusinessListFilter,
+  BusinessListItem,
   BusinessDetailData,
   MyTicketPositionData,
   TicketHistoryItem,

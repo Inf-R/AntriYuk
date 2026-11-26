@@ -4,7 +4,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { useIsFocused } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
-import type { Database, TicketStatus } from '@/types/database';
+import type { Database, TicketSource, TicketStatus } from '@/types/database';
 
 export type QueueSessionRow =
   Database['public']['Tables']['queue_sessions']['Row'];
@@ -16,8 +16,11 @@ export interface OwnerQueueItem {
   number: number;
   display_name: string;
   status: TicketStatus;
+  source: TicketSource;
+  recall_count: number;
   created_at: string;
   called_at: string | null;
+  recalled_at: string | null;
 }
 
 export interface OwnerSummaryData {
@@ -168,8 +171,11 @@ export function useOwnerQueue(businessId: string | null | undefined) {
         number: row.number,
         display_name: row.display_name,
         status: row.status as TicketStatus,
+        source: (row.source ?? 'app') as TicketSource,
+        recall_count: Number(row.recall_count ?? 0),
         created_at: row.created_at,
         called_at: row.called_at,
+        recalled_at: row.recalled_at ?? null,
       }));
     },
   });
@@ -382,6 +388,8 @@ export function useCloseQueue() {
         queryClient.invalidateQueries({ queryKey: ['owner-session'] }),
         queryClient.invalidateQueries({ queryKey: ['owner-queue'] }),
         queryClient.invalidateQueries({ queryKey: ['owner-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['owner-hourly-stats'] }),
+        queryClient.invalidateQueries({ queryKey: ['owner-weekly-trend'] }),
         queryClient.invalidateQueries({ queryKey: ['my-business'] }),
       ]);
     },
@@ -414,6 +422,8 @@ export function useCallNext() {
         queryClient.invalidateQueries({ queryKey: ['owner-session'] }),
         queryClient.invalidateQueries({ queryKey: ['owner-queue'] }),
         queryClient.invalidateQueries({ queryKey: ['owner-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['owner-hourly-stats'] }),
+        queryClient.invalidateQueries({ queryKey: ['owner-weekly-trend'] }),
       ]);
     },
   });
@@ -437,6 +447,8 @@ export function useFinishTicket() {
         queryClient.invalidateQueries({ queryKey: ['owner-session'] }),
         queryClient.invalidateQueries({ queryKey: ['owner-queue'] }),
         queryClient.invalidateQueries({ queryKey: ['owner-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['owner-hourly-stats'] }),
+        queryClient.invalidateQueries({ queryKey: ['owner-weekly-trend'] }),
       ]);
     },
   });
@@ -460,7 +472,172 @@ export function useMarkNoShow() {
         queryClient.invalidateQueries({ queryKey: ['owner-session'] }),
         queryClient.invalidateQueries({ queryKey: ['owner-queue'] }),
         queryClient.invalidateQueries({ queryKey: ['owner-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['owner-hourly-stats'] }),
+        queryClient.invalidateQueries({ queryKey: ['owner-weekly-trend'] }),
       ]);
+    },
+  });
+}
+
+export interface TakeWalkinVariables {
+  businessId: string;
+  guestName: string;
+}
+
+export function useTakeWalkinTicket() {
+  const queryClient = useQueryClient();
+
+  return useMutation<TicketRow, unknown, TakeWalkinVariables>({
+    mutationFn: async ({ businessId, guestName }: TakeWalkinVariables) => {
+      const { data, error } = await supabase.rpc('take_walkin_ticket', {
+        p_business_id: businessId,
+        p_guest_name: guestName,
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      return data;
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['owner-session'] }),
+        queryClient.invalidateQueries({ queryKey: ['owner-queue'] }),
+        queryClient.invalidateQueries({ queryKey: ['owner-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['owner-hourly-stats'] }),
+        queryClient.invalidateQueries({ queryKey: ['owner-weekly-trend'] }),
+      ]);
+    },
+  });
+}
+
+export function useRecallTicket() {
+  const queryClient = useQueryClient();
+
+  return useMutation<TicketRow, unknown, string>({
+    mutationFn: async (ticketId: string) => {
+      const { data, error } = await supabase.rpc('recall_ticket', {
+        p_ticket_id: ticketId,
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      return data;
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['owner-session'] }),
+        queryClient.invalidateQueries({ queryKey: ['owner-queue'] }),
+      ]);
+    },
+  });
+}
+
+export interface HourlyStatItem {
+  hour_wib: number;
+  ticket_count: number;
+  done_count: number;
+}
+
+export interface OwnerHourlyStatsResult {
+  items: HourlyStatItem[];
+  isMigrationMissing: boolean;
+}
+
+function isRpcMissingError(error: unknown, rpcName: string): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  const code = 'code' in error && typeof error.code === 'string' ? error.code : '';
+  const msg =
+    'message' in error && typeof error.message === 'string' ? error.message : '';
+  return code === 'PGRST202' || msg.includes(rpcName);
+}
+
+export function useOwnerHourlyStats(
+  businessId: string | null | undefined,
+  dateStr: string
+) {
+  return useQuery<OwnerHourlyStatsResult>({
+    queryKey: ['owner-hourly-stats', businessId, dateStr],
+    enabled: Boolean(businessId) && Boolean(dateStr),
+    queryFn: async () => {
+      if (!businessId) {
+        return { items: [], isMigrationMissing: false };
+      }
+
+      const { data, error } = await supabase.rpc('owner_hourly_stats', {
+        p_business_id: businessId,
+        p_date: dateStr,
+      });
+
+      if (error) {
+        if (isRpcMissingError(error, 'owner_hourly_stats')) {
+          return { items: [], isMigrationMissing: true };
+        }
+        throw error;
+      }
+
+      return {
+        items: (data ?? []).map((row) => ({
+          hour_wib: Number(row.hour_wib),
+          ticket_count: Number(row.ticket_count ?? 0),
+          done_count: Number(row.done_count ?? 0),
+        })),
+        isMigrationMissing: false,
+      };
+    },
+  });
+}
+
+export interface WeeklyTrendItem {
+  queue_date: string;
+  total: number;
+  done: number;
+  no_show: number;
+}
+
+export interface OwnerWeeklyTrendResult {
+  items: WeeklyTrendItem[];
+  isMigrationMissing: boolean;
+}
+
+export function useOwnerWeeklyTrend(
+  businessId: string | null | undefined,
+  endDateStr: string
+) {
+  return useQuery<OwnerWeeklyTrendResult>({
+    queryKey: ['owner-weekly-trend', businessId, endDateStr],
+    enabled: Boolean(businessId) && Boolean(endDateStr),
+    queryFn: async () => {
+      if (!businessId) {
+        return { items: [], isMigrationMissing: false };
+      }
+
+      const { data, error } = await supabase.rpc('owner_weekly_trend', {
+        p_business_id: businessId,
+        p_end_date: endDateStr,
+      });
+
+      if (error) {
+        if (isRpcMissingError(error, 'owner_weekly_trend')) {
+          return { items: [], isMigrationMissing: true };
+        }
+        throw error;
+      }
+
+      return {
+        items: (data ?? []).map((row) => ({
+          queue_date: row.queue_date,
+          total: Number(row.total ?? 0),
+          done: Number(row.done ?? 0),
+          no_show: Number(row.no_show ?? 0),
+        })),
+        isMigrationMissing: false,
+      };
     },
   });
 }

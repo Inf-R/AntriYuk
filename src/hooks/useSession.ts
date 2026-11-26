@@ -21,7 +21,10 @@ export interface SessionContextValue {
   isLoading: boolean;
   isResettingPassword: boolean;
   setIsResettingPassword: (val: boolean) => void;
+  pendingBusinessId: string | null;
+  setPendingBusinessId: (id: string | null) => void;
   refreshUserContext: () => Promise<void>;
+  updateDisplayName: (displayName: string) => Promise<ProfileRow>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
 }
@@ -34,6 +37,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [ownerBusinessId, setOwnerBusinessId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isResettingPassword, setIsResettingPassword] = useState<boolean>(false);
+  const [pendingBusinessId, setPendingBusinessId] = useState<string | null>(null);
 
   const loadRoleAndBusiness = useCallback(async (userId: string) => {
     setIsLoading(true);
@@ -129,6 +133,31 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
   }, [loadRoleAndBusiness, session]);
 
+  const updateDisplayName = useCallback(
+    async (displayName: string): Promise<ProfileRow> => {
+      const userId = session?.user.id;
+      if (!userId) {
+        throw new Error('UNAUTHENTICATED');
+      }
+
+      const trimmed = displayName.trim();
+      const { data, error } = await supabase
+        .from('profiles')
+        .update({ display_name: trimmed })
+        .eq('id', userId)
+        .select('id, display_name, role, created_at')
+        .single();
+
+      if (error || !data) {
+        throw error ?? new Error('Gagal memperbarui nama tampilan.');
+      }
+
+      setProfile(data);
+      return data;
+    },
+    [session]
+  );
+
   const signOut = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -139,6 +168,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       setProfile(null);
       setOwnerBusinessId(null);
       setIsResettingPassword(false);
+      setPendingBusinessId(null);
     } finally {
       setIsLoading(false);
     }
@@ -160,6 +190,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setProfile(null);
     setOwnerBusinessId(null);
     setIsResettingPassword(false);
+    setPendingBusinessId(null);
   }, []);
 
   const value = useMemo<SessionContextValue>(
@@ -170,7 +201,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       isLoading,
       isResettingPassword,
       setIsResettingPassword,
+      pendingBusinessId,
+      setPendingBusinessId,
       refreshUserContext,
+      updateDisplayName,
       signOut,
       deleteAccount,
     }),
@@ -180,7 +214,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       ownerBusinessId,
       isLoading,
       isResettingPassword,
+      pendingBusinessId,
       refreshUserContext,
+      updateDisplayName,
       signOut,
       deleteAccount,
     ]

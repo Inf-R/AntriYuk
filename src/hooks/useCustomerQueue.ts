@@ -69,17 +69,62 @@ export interface BusinessListFilter {
   category: 'semua' | BusinessCategory;
 }
 
+export interface BusinessListItem extends BusinessRow {
+  waiting_count: number;
+  current_number: number;
+  est_minutes: number;
+}
+
 export function useBusinessesList(filter: BusinessListFilter) {
   const trimmedSearch = filter.search.trim();
+  const todayWib = getTodayWibDateString();
 
-  return useQuery<BusinessRow[]>({
-    queryKey: ['businesses-list', trimmedSearch, filter.category],
+  return useQuery<BusinessListItem[]>({
+    queryKey: ['businesses-list', trimmedSearch, filter.category, todayWib],
     queryFn: async () => {
+      const { data: rpcData, error: rpcError } = await supabase.rpc(
+        'list_businesses_with_queue',
+        {
+          p_search: trimmedSearch,
+          p_category: filter.category,
+        }
+      );
+
+      if (!rpcError) {
+        return (rpcData ?? []).map((row) => ({
+          id: row.id,
+          owner_id: row.owner_id,
+          name: row.name,
+          category: row.category as BusinessCategory,
+          address: row.address,
+          avg_service_minutes: Number(row.avg_service_minutes),
+          grace_minutes: Number(row.grace_minutes),
+          is_queue_open: Boolean(row.is_queue_open),
+          created_at: row.created_at,
+          updated_at: row.updated_at,
+          waiting_count: Number(row.waiting_count ?? 0),
+          current_number: Number(row.current_number ?? 0),
+          est_minutes: Number(row.est_minutes ?? 0),
+        }));
+      }
+
+      const isMissingRpc =
+        rpcError.code === 'PGRST202' ||
+        (typeof rpcError.message === 'string' &&
+          rpcError.message.includes('list_businesses_with_queue'));
+
+      if (!isMissingRpc) {
+        throw rpcError;
+      }
+
+      // Fallback single-query PostgREST (tanpa N+1) bila migrasi 0004 belum diterapkan di Supabase remote
       let query = supabase
         .from('businesses')
         .select(
-          'id, owner_id, name, category, address, avg_service_minutes, grace_minutes, is_queue_open, created_at, updated_at'
+          'id, owner_id, name, category, address, avg_service_minutes, grace_minutes, is_queue_open, created_at, updated_at, queue_sessions(waiting_count, current_number, status, queue_date)'
         )
+        .eq('queue_sessions.queue_date', todayWib)
+        .eq('queue_sessions.status', 'open')
         .order('is_queue_open', { ascending: false })
         .order('name', { ascending: true })
         .limit(50);
@@ -98,7 +143,55 @@ export function useBusinessesList(filter: BusinessListFilter) {
         throw error;
       }
 
-      return data ?? [];
+      type SessionSnippet = {
+        waiting_count: number;
+        current_number: number;
+        status: QueueSessionStatus;
+        queue_date: string;
+      };
+
+      const mapped = (data ?? []).map((row): BusinessListItem => {
+        const rawSessions = row.queue_sessions as unknown as
+          | SessionSnippet
+          | SessionSnippet[]
+          | null;
+        const todaySession = Array.isArray(rawSessions)
+          ? rawSessions[0]
+          : rawSessions;
+        const isOpen = Boolean(
+          row.is_queue_open && todaySession?.status === 'open'
+        );
+        const waitingCount = isOpen
+          ? Number(todaySession?.waiting_count ?? 0)
+          : 0;
+        const currentNumber = isOpen
+          ? Number(todaySession?.current_number ?? 0)
+          : 0;
+        const estMinutes = isOpen ? waitingCount * row.avg_service_minutes : 0;
+
+        return {
+          id: row.id,
+          owner_id: row.owner_id,
+          name: row.name,
+          category: row.category,
+          address: row.address,
+          avg_service_minutes: row.avg_service_minutes,
+          grace_minutes: row.grace_minutes,
+          is_queue_open: isOpen,
+          created_at: row.created_at,
+          updated_at: row.updated_at,
+          waiting_count: waitingCount,
+          current_number: currentNumber,
+          est_minutes: estMinutes,
+        };
+      });
+
+      return mapped.sort((a, b) => {
+        if (a.is_queue_open !== b.is_queue_open) {
+          return a.is_queue_open ? -1 : 1;
+        }
+        return a.name.localeCompare(b.name);
+      });
     },
   });
 }

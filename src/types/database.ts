@@ -32,6 +32,8 @@ export type TicketStatus =
   | 'no_show'
   | 'expired';
 
+export type TicketSource = 'app' | 'walk_in';
+
 export interface Database {
   public: {
     Tables: {
@@ -155,13 +157,17 @@ export interface Database {
           id: string;
           session_id: string;
           business_id: string;
-          customer_id: string;
+          customer_id: string | null;
+          guest_name: string | null;
+          source: TicketSource;
           number: number;
           sort_key: number;
           defer_count: number;
           status: TicketStatus;
           created_at: string;
           called_at: string | null;
+          recalled_at: string | null;
+          recall_count: number;
           done_at: string | null;
           cancelled_at: string | null;
           near_notified_at: string | null;
@@ -171,13 +177,17 @@ export interface Database {
           id?: string;
           session_id: string;
           business_id: string;
-          customer_id: string;
+          customer_id?: string | null;
+          guest_name?: string | null;
+          source?: TicketSource;
           number: number;
           sort_key: number;
           defer_count?: number;
           status?: TicketStatus;
           created_at?: string;
           called_at?: string | null;
+          recalled_at?: string | null;
+          recall_count?: number;
           done_at?: string | null;
           cancelled_at?: string | null;
           near_notified_at?: string | null;
@@ -187,13 +197,17 @@ export interface Database {
           id?: string;
           session_id?: string;
           business_id?: string;
-          customer_id?: string;
+          customer_id?: string | null;
+          guest_name?: string | null;
+          source?: TicketSource;
           number?: number;
           sort_key?: number;
           defer_count?: number;
           status?: TicketStatus;
           created_at?: string;
           called_at?: string | null;
+          recalled_at?: string | null;
+          recall_count?: number;
           done_at?: string | null;
           cancelled_at?: string | null;
           near_notified_at?: string | null;
@@ -330,8 +344,11 @@ export interface Database {
           number: number;
           display_name: string;
           status: TicketStatus;
+          source: TicketSource;
+          recall_count: number;
           created_at: string;
           called_at: string | null;
+          recalled_at: string | null;
         }[];
       };
       owner_summary: {
@@ -363,6 +380,63 @@ export interface Database {
       delete_my_account: {
         Args: Record<PropertyKey, never>;
         Returns: undefined;
+      };
+      list_businesses_with_queue: {
+        Args: {
+          p_search?: string;
+          p_category?: string;
+        };
+        Returns: {
+          id: string;
+          owner_id: string;
+          name: string;
+          category: BusinessCategory;
+          address: string | null;
+          avg_service_minutes: number;
+          grace_minutes: number;
+          is_queue_open: boolean;
+          created_at: string;
+          updated_at: string;
+          waiting_count: number;
+          current_number: number;
+          est_minutes: number;
+        }[];
+      };
+      take_walkin_ticket: {
+        Args: {
+          p_business_id: string;
+          p_guest_name: string;
+        };
+        Returns: Database['public']['Tables']['tickets']['Row'];
+      };
+      recall_ticket: {
+        Args: {
+          p_ticket_id: string;
+        };
+        Returns: Database['public']['Tables']['tickets']['Row'];
+      };
+      owner_hourly_stats: {
+        Args: {
+          p_business_id: string;
+          p_date?: string;
+        };
+        Returns: {
+          hour_wib: number;
+          ticket_count: number;
+          done_count: number;
+        }[];
+      };
+      owner_weekly_trend: {
+        Args: {
+          p_business_id: string;
+          p_end_date?: string;
+        };
+        Returns: {
+          queue_date: string;
+          total: number;
+          done: number;
+          no_show: number;
+        }[];
       };
     };
     Enums: Record<string, never>;

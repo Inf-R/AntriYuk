@@ -10,7 +10,10 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useBusinessesList, type BusinessRow } from '@/hooks/useCustomerQueue';
+import {
+  useBusinessesList,
+  type BusinessListItem,
+} from '@/hooks/useCustomerQueue';
 import { useSession } from '@/hooks/useSession';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { getFriendlyErrorMessage } from '@/lib/errors';
@@ -78,7 +81,7 @@ export default function PelangganBerandaScreen() {
 
   const displayName = profile?.display_name?.trim() || 'Pelanggan';
 
-  function renderBusinessCard({ item }: { item: BusinessRow }) {
+  function renderBusinessCard({ item }: { item: BusinessListItem }) {
     const categoryLabel =
       BUSINESS_CATEGORIES.find((c) => c.value === item.category)?.label ??
       item.category;
@@ -86,6 +89,13 @@ export default function PelangganBerandaScreen() {
       item.address && item.address.trim().length > 0
         ? item.address
         : 'Alamat belum dicantumkan';
+    const estLabel =
+      item.est_minutes <= 0 ? 'Sebentar lagi' : `± ${item.est_minutes} mnt`;
+    const queueA11y = item.is_queue_open
+      ? item.waiting_count > 0
+        ? `, ${item.waiting_count} menunggu, estimasi ${estLabel}`
+        : ', belum ada antrean'
+      : '';
 
     return (
       <Card
@@ -98,7 +108,7 @@ export default function PelangganBerandaScreen() {
         }
         accessibilityLabel={`${item.name}, kategori ${categoryLabel}, status ${
           item.is_queue_open ? 'Buka' : 'Tutup'
-        }`}
+        }${queueA11y}`}
         style={!item.is_queue_open ? styles.cardClosed : undefined}
       >
         <View style={styles.cardRow}>
@@ -129,6 +139,45 @@ export default function PelangganBerandaScreen() {
                 {addressText}
               </Text>
             </View>
+
+            {item.is_queue_open ? (
+              <View style={styles.queueMetaRow}>
+                {item.waiting_count > 0 ? (
+                  <>
+                    <View style={styles.queueMetaChip}>
+                      <Icon
+                        name="people-outline"
+                        size={13}
+                        color={theme.colors.primary}
+                      />
+                      <Text style={styles.queueMetaText}>
+                        {item.waiting_count} menunggu
+                      </Text>
+                    </View>
+                    <View style={styles.queueMetaChip}>
+                      <Icon
+                        name="time-outline"
+                        size={13}
+                        color={theme.colors.accent}
+                      />
+                      <Text style={styles.queueMetaText}>{estLabel}</Text>
+                    </View>
+                  </>
+                ) : (
+                  <View style={styles.queueMetaChipReady}>
+                    <Icon
+                      name="checkmark-circle-outline"
+                      size={13}
+                      color={theme.colors.statusInk.called}
+                    />
+                    <Text style={styles.queueMetaReadyText}>
+                      Belum ada antrean
+                      {item.est_minutes > 0 ? ` • ± ${item.est_minutes} mnt` : ''}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            ) : null}
           </View>
 
           <Icon
@@ -387,6 +436,43 @@ const styles = StyleSheet.create({
     ...theme.typography.caption,
     fontSize: 13,
     flex: 1,
+  },
+  queueMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: theme.spacing.xs + 2,
+    marginTop: 2,
+  },
+  queueMetaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: theme.colors.primarySoft,
+    borderRadius: theme.radii.pill,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 3,
+  },
+  queueMetaText: {
+    ...theme.typography.captionStrong,
+    fontSize: 12,
+    color: theme.colors.primary,
+    fontVariant: ['tabular-nums'],
+  },
+  queueMetaChipReady: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: theme.colors.status.called.background,
+    borderRadius: theme.radii.pill,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 3,
+  },
+  queueMetaReadyText: {
+    ...theme.typography.captionStrong,
+    fontSize: 12,
+    color: theme.colors.statusInk.called,
+    fontVariant: ['tabular-nums'],
   },
   skeletonList: {
     gap: theme.spacing.md,
