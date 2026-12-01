@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T00:58:00+07:00",
+  "title": "Design System: AntriYuk",
+  "extensions": {
+    "paletteLock": {
+      "status": "LOCKED",
+      "lockedTokens": [
+        "deep-cobalt",
+        "vivid-cobalt",
+        "cobalt-mist",
+        "charcoal-ink",
+        "cool-slate",
+        "muted-steel",
+        "ice-canvas",
+        "pure-white"
+      ],
+      "policy": "Primary brand colors are locked and must not be replaced. Redesigns may rebalance usage proportions or derive minor accessibility tints/shades only when needed for WCAG AA (>= 4.5:1) contrast."
+    },
+    "colorMeta": {
+      "deep-cobalt": {
+        "role": "primary",
+        "displayName": "Deep Cobalt (LOCKED)",
+        "canonical": "#063C92",
+        "tonalRamp": ["#021433", "#04255C", "#063C92", "#1A52AD", "#4375C8", "#7BA1DE", "#B7CCF0", "#E4ECFB"]
+      },
+      "vivid-cobalt": {
+        "role": "secondary",
+        "displayName": "Vivid Cobalt (LOCKED)",
+        "canonical": "#326DDA",
+        "tonalRamp": ["#0D224D", "#183B82", "#2454B3", "#326DDA", "#5B8CE3", "#8AB0ED", "#BFD5F6", "#EDF3FD"]
+      },
+      "cobalt-mist": {
+        "role": "primary-container",
+        "displayName": "Cobalt Mist (LOCKED)",
+        "canonical": "#E4ECFB",
+        "tonalRamp": ["#1C2840", "#33476B", "#526C99", "#7892BF", "#A2B7DC", "#C6D5EE", "#E4ECFB", "#F4F8FE"]
+      },
+      "charcoal-ink": {
+        "role": "neutral",
+        "displayName": "Charcoal Ink (LOCKED)",
+        "canonical": "#2B2D42",
+        "tonalRamp": ["#141521", "#2B2D42", "#434663", "#5F6385", "#7E82A3", "#A2A6BF", "#CACDDA", "#ECEEF4"]
+      },
+      "cool-slate": {
+        "role": "neutral",
+        "displayName": "Cool Slate (LOCKED)",
+        "canonical": "#5F6B80",
+        "tonalRamp": ["#1E232B", "#333B4A", "#495366", "#5F6B80", "#7D899E", "#A1ABBC", "#C7CDD8", "#ECEFF4"]
+      },
+      "muted-steel": {
+        "role": "neutral",
+        "displayName": "Muted Steel (LOCKED)",
+        "canonical": "#8D99AE",
+        "tonalRamp": ["#272D36", "#404957", "#5C677A", "#758196", "#8D99AE", "#ADB6C7", "#CED4DF", "#F0F2F6"]
+      },
+      "ice-canvas": {
+        "role": "neutral",
+        "displayName": "Ice Canvas (LOCKED)",
+        "canonical": "#EDF2F4",
+        "tonalRamp": ["#2B3336", "#495459", "#6B787E", "#909DA3", "#B5C0C5", "#D4DCE0", "#EDF2F4", "#F8FAFB"]
+      },
+      "pure-white": {
+        "role": "neutral",
+        "displayName": "Pure White (LOCKED)",
+        "canonical": "#FFFFFF",
+        "tonalRamp": ["#262626", "#454545", "#696969", "#8F8F8F", "#B5B5B5", "#D6D6D6", "#F0F0F0", "#FFFFFF"]
+      },
+      "status-called": {
+        "role": "semantic",
+        "displayName": "Emerald Called",
+        "canonical": "#059669",
+        "tonalRamp": ["#022C22", "#064E3B", "#047857", "#059669", "#10B981", "#34D399", "#A7F3D0", "#ECFDF5"]
+      },
+      "status-approaching": {
+        "role": "semantic",
+        "displayName": "Amber Approaching",
+        "canonical": "#D97706",
+        "tonalRamp": ["#451A03", "#78350F", "#92400E", "#B45309", "#D97706", "#F59E0B", "#FDE68A", "#FEF3C7"]
+      },
+      "status-danger": {
+        "role": "semantic",
+        "displayName": "Crimson Danger",
+        "canonical": "#DC2626",
+        "tonalRamp": ["#450A0A", "#7F1D1D", "#991B1B", "#B91C1C", "#DC2626", "#EF4444", "#FCA5A5", "#FEE2E2"]
+      }
+    },
+    "typographyMeta": {
+      "display-hero": { "displayName": "Display Hero", "purpose": "Primary active ticket number (72px ExtraBold tabular-nums)." },
+      "display": { "displayName": "Display", "purpose": "Secondary large counter numeral (56px ExtraBold tabular-nums)." },
+      "stat": { "displayName": "Stat", "purpose": "KPI tile figures in owner analytics and queue summaries." },
+      "title": { "displayName": "Title", "purpose": "Left-aligned screen titles and authentication hero headings." },
+      "heading": { "displayName": "Heading", "purpose": "Centered navigation titles and primary card headings." },
+      "subtitle": { "displayName": "Subtitle", "purpose": "Section headers and business names." },
+      "body-lg": { "displayName": "Body Large", "purpose": "Primary readable body copy and text input values." },
+      "body-lg-strong": { "displayName": "Body Large Strong", "purpose": "Button labels, list row titles, and emphasized inline text." },
+      "body": { "displayName": "Body", "purpose": "Card secondary details and inline banner messages." },
+      "body-bold": { "displayName": "Body Bold", "purpose": "Metadata values and compact highlights." },
+      "label": { "displayName": "Label", "purpose": "Form input labels, KPI captions, and chip labels." },
+      "caption": { "displayName": "Caption", "purpose": "Helper text, timestamps, and error captions." },
+      "caption-strong": { "displayName": "Caption Strong", "purpose": "Uppercase eyebrows, status pills, and bottom tab labels." }
+    },
+    "shadows": [
+      { "name": "none", "value": "none", "purpose": "Flat tinted surfaces, banners, and resting inputs (RN elevation: 0)." },
+      { "name": "soft", "value": "0 4px 12px rgba(43, 45, 66, 0.06)", "purpose": "Standard resting lift for cards, ticket card, timeline, icon buttons, and bottom tab bar (RN elevation: 2)." },
+      { "name": "raised", "value": "0 6px 16px rgba(43, 45, 66, 0.10)", "purpose": "Modals, QR sheets, and elevated floating callouts (RN elevation: 4)." },
+      { "name": "button-filled", "value": "0 4px 10px rgba(6, 60, 146, 0.16)", "purpose": "Brand-tinted lift under enabled primary and accent buttons (RN elevation: 2)." }
+    ],
+    "motion": [
+      { "name": "fast", "value": "150ms cubic-bezier(0.25, 0.46, 0.45, 0.94)", "purpose": "Button, card, and chip press-scale transitions (Easing.out quad)." },
+      { "name": "base", "value": "200ms cubic-bezier(0.25, 0.46, 0.45, 0.94)", "purpose": "Screen FadeInView entrance transition (disabled under reduce-motion)." },
+      { "name": "slow", "value": "250ms cubic-bezier(0.25, 0.46, 0.45, 0.94)", "purpose": "Hero counter updates and modal transitions." },
+      { "name": "press-scale", "value": "scale(0.98)", "purpose": "Tactile active press feedback on buttons, chips, and tappable cards." },
+      { "name": "timeline-pulse", "value": "1300ms ease-out infinite", "purpose": "Gentle halo pulse (1.0 -> 1.24 -> 1.0) on active queue timeline stage." }
+    ],
+    "breakpoints": [
+      { "name": "mobile-portrait", "value": "360px - 430px (portrait-locked primary target)" },
+      { "name": "font-scale-large", "value": "130% OS font scaling resilience (minHeight + adjustsFontSizeToFit)" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary Deep Cobalt CTA with subtle cobalt glow and tactile press scale.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Ambil Nomor Antrean</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 8px 24px; background: #063C92; color: #FFFFFF; border: 1.5px solid #063C92; border-radius: 14px; font-family: Roboto, system-ui, sans-serif; font-size: 15px; font-weight: 600; line-height: 21px; cursor: pointer; box-shadow: 0 4px 10px rgba(6, 60, 146, 0.16); transition: transform 150ms ease-out, opacity 150ms ease-out; } .ds-btn-primary:hover { opacity: 0.94; } .ds-btn-primary:active { transform: scale(0.98); opacity: 0.92; } .ds-btn-primary:focus-visible { outline: 2px solid #326DDA; outline-offset: 2px; }"
+    },
+    {
+      "name": "Accent Button",
+      "kind": "button",
+      "refersTo": "button-accent",
+      "description": "Vivid Cobalt filled action button for secondary highlighted flows.",
+      "html": "<button class=\"ds-btn-accent\" type=\"button\">Panggil Berikutnya</button>",
+      "css": ".ds-btn-accent { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; padding: 8px 24px; background: #326DDA; color: #FFFFFF; border: 1.5px solid #326DDA; border-radius: 14px; font-family: Roboto, system-ui, sans-serif; font-size: 16px; font-weight: 600; line-height: 22px; cursor: pointer; box-shadow: 0 4px 10px rgba(6, 60, 146, 0.16); transition: transform 150ms ease-out, opacity 150ms ease-out; } .ds-btn-accent:hover { opacity: 0.94; } .ds-btn-accent:active { transform: scale(0.98); opacity: 0.92; } .ds-btn-accent:focus-visible { outline: 2px solid #063C92; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Outline Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "White surface button framed by a crisp Deep Cobalt outline.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Tunda Giliran</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 8px 20px; background: #FFFFFF; color: #063C92; border: 1.5px solid #063C92; border-radius: 14px; font-family: Roboto, system-ui, sans-serif; font-size: 15px; font-weight: 600; line-height: 21px; cursor: pointer; transition: transform 150ms ease-out, background-color 150ms ease-out; } .ds-btn-secondary:hover { background: #E4ECFB; } .ds-btn-secondary:active { transform: scale(0.98); } .ds-btn-secondary:focus-visible { outline: 2px solid #326DDA; outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input-default",
+      "description": "52px Ice Canvas field that lifts to Pure White with a 2px Vivid Cobalt focus border.",
+      "html": "<div class=\"ds-field-wrap\"><label class=\"ds-field-label\" for=\"ds-email\">Email</label><input id=\"ds-email\" class=\"ds-input\" type=\"email\" placeholder=\"nama@email.com\" /></div>",
+      "css": ".ds-field-wrap { display: flex; flex-direction: column; gap: 6px; font-family: Roboto, system-ui, sans-serif; max-width: 320px; } .ds-field-label { font-size: 13px; font-weight: 600; line-height: 18px; color: #2B2D42; } .ds-input { min-height: 52px; padding: 0 14px; background: #EDF2F4; color: #2B2D42; border: 2px solid transparent; border-radius: 14px; font-size: 15px; line-height: 21px; transition: background-color 150ms ease-out, border-color 150ms ease-out; } .ds-input::placeholder { color: #8D99AE; } .ds-input:focus { outline: none; background: #FFFFFF; border-color: #326DDA; }"
+    },
+    {
+      "name": "Category Filter Chips",
+      "kind": "chip",
+      "refersTo": "chip-active",
+      "description": "Full-pill category filters transitioning from Pure White to Vivid Cobalt when active.",
+      "html": "<div class=\"ds-chip-row\"><button class=\"ds-chip ds-chip-active\" type=\"button\">Semua</button><button class=\"ds-chip\" type=\"button\">Klinik Pratama</button><button class=\"ds-chip\" type=\"button\">Barbershop</button></div>",
+      "css": ".ds-chip-row { display: flex; gap: 8px; flex-wrap: wrap; font-family: Roboto, system-ui, sans-serif; } .ds-chip { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(141, 153, 174, 0.45); background: #FFFFFF; color: #2B2D42; font-size: 14px; font-weight: 600; cursor: pointer; transition: transform 150ms ease-out, opacity 150ms ease-out; } .ds-chip:hover { border-color: #326DDA; } .ds-chip:active { transform: scale(0.98); opacity: 0.88; } .ds-chip-active { background: #326DDA; border-color: #326DDA; color: #FFFFFF; }"
+    },
+    {
+      "name": "Status Pills",
+      "kind": "custom",
+      "refersTo": "chip-inactive",
+      "description": "High-contrast semantic badges pairing accessible statusInk text with soft tint fills.",
+      "html": "<div class=\"ds-pill-row\"><span class=\"ds-pill ds-pill-open\">Buka</span><span class=\"ds-pill ds-pill-almost\">Hampir giliran</span><span class=\"ds-pill ds-pill-done\">Selesai</span><span class=\"ds-pill ds-pill-cancelled\">Dibatalkan</span></div>",
+      "css": ".ds-pill-row { display: flex; gap: 8px; flex-wrap: wrap; font-family: Roboto, system-ui, sans-serif; } .ds-pill { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 18px; } .ds-pill-open { background: #ECFDF5; color: #047857; } .ds-pill-almost { background: #FEF3C7; color: #92400E; } .ds-pill-done { background: #E4ECFB; color: #063C92; } .ds-pill-cancelled { background: #FEE2E2; color: #B91C1C; }"
+    },
+    {
+      "name": "Ticket Card",
+      "kind": "card",
+      "refersTo": "ticket-banner",
+      "description": "Signature queue ticket card with Deep Cobalt hero number banner, notched perforation, and tabular metrics.",
+      "html": "<div class=\"ds-ticket\"><div class=\"ds-ticket-head\"><div><div class=\"ds-ticket-sub\">Usaha Tujuan</div><div class=\"ds-ticket-biz\">Klinik Pratama Sehat</div></div><span class=\"ds-ticket-badge\">Hampir giliran</span></div><div class=\"ds-ticket-banner\"><div class=\"ds-ticket-caption\">Nomor Anda</div><div class=\"ds-ticket-num\">42</div></div><div class=\"ds-ticket-perf\"></div><div class=\"ds-ticket-metrics\"><div class=\"ds-metric\"><span class=\"ds-metric-l\">Di depan</span><span class=\"ds-metric-v\">2 org</span></div><div class=\"ds-metric\"><span class=\"ds-metric-l\">Estimasi</span><span class=\"ds-metric-v\">± 10 mnt</span></div><div class=\"ds-metric\"><span class=\"ds-metric-l\">Dilayani</span><span class=\"ds-metric-v\">40</span></div></div></div>",
+      "css": ".ds-ticket { max-width: 340px; background: #FFFFFF; border-radius: 20px; padding: 20px; box-shadow: 0 4px 12px rgba(43, 45, 66, 0.06); font-family: Roboto, system-ui, sans-serif; } .ds-ticket-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; } .ds-ticket-sub { font-size: 12px; color: #5F6B80; } .ds-ticket-biz { font-size: 17px; font-weight: 600; color: #2B2D42; } .ds-ticket-badge { background: #FEF3C7; color: #92400E; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; } .ds-ticket-banner { background: #063C92; border-radius: 16px; padding: 20px 16px; text-align: center; color: #FFFFFF; } .ds-ticket-caption { font-size: 13px; font-weight: 600; opacity: 0.9; } .ds-ticket-num { font-size: 64px; font-weight: 800; line-height: 72px; letter-spacing: -1px; font-variant-numeric: tabular-nums; } .ds-ticket-perf { border-top: 2px dashed #DCE3EA; margin: 16px 0; } .ds-ticket-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; } .ds-metric { display: flex; flex-direction: column; gap: 2px; } .ds-metric-l { font-size: 12px; color: #5F6B80; } .ds-metric-v { font-size: 18px; font-weight: 700; color: #2B2D42; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Bottom Tab Navigation",
+      "kind": "nav",
+      "refersTo": "bottom-tab-bar",
+      "description": "Docked white bottom bar with 20px top corners, Vivid Cobalt top indicator, and Cobalt Mist active icon pill.",
+      "html": "<nav class=\"ds-tabs\" aria-label=\"Navigasi utama\"><a class=\"ds-tab ds-tab-active\" href=\"#\"><span class=\"ds-tab-bar\"></span><span class=\"ds-tab-pill\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z\"/></svg></span><span class=\"ds-tab-label\">Beranda</span></a><a class=\"ds-tab\" href=\"#\"><span class=\"ds-tab-bar\"></span><span class=\"ds-tab-pill\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"3\" y=\"6\" width=\"18\" height=\"12\" rx=\"2\"/></svg></span><span class=\"ds-tab-label\">Antrean</span></a><a class=\"ds-tab\" href=\"#\"><span class=\"ds-tab-bar\"></span><span class=\"ds-tab-pill\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/></svg></span><span class=\"ds-tab-label\">Riwayat</span></a><a class=\"ds-tab\" href=\"#\"><span class=\"ds-tab-bar\"></span><span class=\"ds-tab-pill\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 20c1.5-4 14.5-4 16 0\"/></svg></span><span class=\"ds-tab-label\">Profil</span></a></nav>",
+      "css": ".ds-tabs { display: flex; max-width: 380px; background: #FFFFFF; border-top-left-radius: 20px; border-top-right-radius: 20px; border-top: 1px solid #E3E8EF; padding: 4px 8px 8px; box-shadow: 0 4px 12px rgba(43, 45, 66, 0.06); font-family: Roboto, system-ui, sans-serif; } .ds-tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; text-decoration: none; padding: 4px 0; color: #8D99AE; } .ds-tab-bar { width: 24px; height: 3px; border-radius: 2px; background: transparent; margin-bottom: 2px; } .ds-tab-pill { min-width: 48px; height: 30px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; } .ds-tab-label { font-size: 12px; font-weight: 500; line-height: 16px; color: #5F6B80; } .ds-tab-active { color: #063C92; } .ds-tab-active .ds-tab-bar { background: #326DDA; } .ds-tab-active .ds-tab-pill { background: #E4ECFB; } .ds-tab-active .ds-tab-label { color: #063C92; font-weight: 700; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Civic Counter — Crisp, Calm Queue Clarity",
+    "overview": "AntriYuk is a real-time digital queue mobile application built with React Native and Expo Router for two distinct daily operators: customers waiting remotely for clinics, barbershops, workshops, or eateries, and UMKM business owners running live service counters. Its visual language operates in Operate mode: immediate number legibility from arm's length, unmistakable queue status at a glance, and calm structural order that replaces crowded waiting rooms with dependable digital cadence.\n\nThe surface architecture pairs a cool, low-glare ice-tinted canvas (#EDF2F4) with crisp pure-white elevated cards (#FFFFFF) and high-authority Cobalt blue accents (#063C92 and #326DDA). On the owner's live counter console, a solid Charcoal Ink (#2B2D42) command header anchors operational focus without shifting the entire application into dark mode. Every component is engineered around Android/iOS native ergonomics: generous >= 48dp touch targets, tabular-nums alignment on live queue counters, WCAG AA text contrast (>= 4.5:1), and clean geometric vector iconography without decorative clutter or raw emojis.",
+    "keyCharacteristics": [
+      "Locked Brand Identity: Deep Cobalt (#063C92), Vivid Cobalt (#326DDA), Charcoal Ink (#2B2D42), and Ice Canvas (#EDF2F4) form the non-negotiable visual signature across both customer and owner surfaces.",
+      "Number-First Hierarchy: Live queue numbers command the screen at 56px–72px ExtraBold tabular figures so users read their turn in under a second.",
+      "Icon + Text Semantic Pairing: Every queue state combines a recognizable vector icon (Ionicons / MaterialCommunityIcons), tinted badge surface, and high-contrast label — never relying on color alone.",
+      "Ergonomic Field Readiness: Minimum 48dp hit targets, minHeight containers resilient to 130% system font scaling, and reduce-motion-aware micro-interactions (150ms–250ms)."
+    ],
+    "rules": [
+      {
+        "name": "The Locked Brand Palette Rule",
+        "body": "Never replace the core hex values of Deep Cobalt (#063C92), Vivid Cobalt (#326DDA), Cobalt Mist (#E4ECFB), Charcoal Ink (#2B2D42), Cool Slate (#5F6B80), Muted Steel (#8D99AE), Ice Canvas (#EDF2F4), or Pure White (#FFFFFF). Redesigns may rebalance surface ratios and introduce minor accessibility-driven tints/shades only when contrast requires it.",
+        "section": "colors"
+      },
+      {
+        "name": "The White-On-Brand-Only Rule",
+        "body": "Pure white (#FFFFFF) text is permitted exclusively over Deep Cobalt (#063C92) or Vivid Cobalt (#326DDA). Text over Charcoal Ink (#2B2D42) uses Ice Canvas (#EDF2F4) and On Ink Secondary (rgba(237, 242, 244, 0.78)) to avoid harsh halation.",
+        "section": "colors"
+      },
+      {
+        "name": "The Accessible Slate Rule",
+        "body": "Never render small body, label, or status text (<= 14px) in Muted Steel (#8D99AE) or raw warning amber (#D97706). Always pair small text with Cool Slate (#5F6B80) or the darker statusInk tokens (#047857, #92400E, #B91C1C) to hold WCAG AA >= 4.5:1.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Counter Rule",
+        "body": "Every live queue number, countdown, KPI figure, OTP digit, and bar chart numeral must enable tabular-nums (font-feature-settings: \"tnum\") so real-time updates never jitter horizontally.",
+        "section": "typography"
+      },
+      {
+        "name": "The 130% Font-Scale Rule",
+        "body": "Large display numerals must set adjustsFontSizeToFit with numberOfLines={1}, and interactive rows/cards must use minHeight rather than fixed height so Android 130% system font scaling never clips text.",
+        "section": "typography"
+      },
+      {
+        "name": "The Ink-Tinted Shadow Rule",
+        "body": "Shadows are always tinted with Charcoal Ink (#2B2D42) — or Deep Cobalt (#063C92) on filled brand buttons — and kept below 0.16 opacity so white cards feel crisp and airy on Ice Canvas, never muddy.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do preserve all 8 core brand hex values (#063C92, #326DDA, #E4ECFB, #2B2D42, #5F6B80, #8D99AE, #EDF2F4, #FFFFFF) as LOCKED tokens in every redesign; adjust only proportions or subtle contrast-driven tints/shades when needed.",
+      "Do apply fontVariant: ['tabular-nums'] and adjustsFontSizeToFit on every live queue number, counter, and KPI metric.",
+      "Do enforce a >= 48dp touch target (minHeight or hitSlop) on all buttons, chips, icon buttons, and list rows.",
+      "Do pair every status indicator with both a vector icon (Ionicons / MaterialCommunityIcons) and high-contrast statusInk text (>= 4.5:1).",
+      "Do honor OS reduced-motion preferences via useReducedMotion() on every press-scale, fade-in, pulse, and skeleton animation.",
+      "Do use minHeight instead of fixed height on cards, buttons, and metric strips so 130% system font scaling never clips labels."
+    ],
+    "donts": [
+      "Don't substitute or rebrand the primary Cobalt (#063C92 / #326DDA) or Charcoal Ink (#2B2D42) brand colors with unrelated hues (such as purple, teal, or warm orange) as primary accents.",
+      "Don't place pure #FFFFFF text on Ice Canvas, Cobalt Mist, Status tint backgrounds, or Charcoal Ink dark headers (use Ice Canvas #EDF2F4 on Charcoal Ink).",
+      "Don't use Muted Steel (#8D99AE) or raw warning amber (#D97706) for body copy, captions, or small status labels (<= 14px).",
+      "Don't use raw Unicode emojis in UI chrome, badges, headers, or alerts — always use Icon (Ionicons) or CategoryIcon (MaterialCommunityIcons).",
+      "Don't invent placeholder data elements absent from the database schema (star ratings, bookmarks, city selectors, cover photos, or fake profile menu items).",
+      "Don't hardcode raw hex color literals inside screen components when an equivalent token exists in src/lib/theme.ts."
+    ]
+  }
+}

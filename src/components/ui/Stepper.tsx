@@ -16,7 +16,7 @@
  */
 import React from 'react';
 import { Pressable, StyleProp, StyleSheet, Text, TextInput, View, ViewStyle } from 'react-native';
-import { colors, radii, sizes, spacing, typography } from '@/lib/theme';
+import { colors, fonts, radii, sizes, spacing, typography } from '@/lib/theme';
 import { Icon } from './Icon';
 
 export interface StepperProps {
@@ -29,6 +29,7 @@ export interface StepperProps {
   unit?: string;
   helper?: string;
   disabled?: boolean;
+  variant?: 'light' | 'glass';
   style?: StyleProp<ViewStyle>;
 }
 
@@ -42,8 +43,10 @@ export function Stepper({
   unit = 'menit',
   helper,
   disabled = false,
+  variant = 'light',
   style,
 }: StepperProps) {
+  const isGlass = variant === 'glass';
   const parsed = Number.parseInt(valueText.trim(), 10);
   const current = Number.isNaN(parsed) ? min : parsed;
   const canDecrement = !disabled && current > min;
@@ -61,14 +64,38 @@ export function Stepper({
     onChangeText(String(next));
   };
 
+  const decrementIconColor = isGlass
+    ? canDecrement
+      ? colors.glass.textPrimary
+      : colors.glass.textMuted
+    : canDecrement
+      ? colors.primary
+      : colors.muted;
+
+  const incrementIconColor = isGlass
+    ? canIncrement
+      ? colors.glass.ctaText
+      : colors.glass.textMuted
+    : canIncrement
+      ? colors.white
+      : colors.muted;
+
   return (
     <View style={[styles.container, style]}>
       <View style={styles.headerRow}>
-        <Text style={styles.label}>{label}</Text>
-        {helper ? <Text style={styles.helper}>{helper}</Text> : null}
+        <Text style={[styles.label, isGlass ? styles.labelGlass : null]}>
+          {label}
+        </Text>
+        {helper ? (
+          <Text style={[styles.helper, isGlass ? styles.helperGlass : null]}>
+            {helper}
+          </Text>
+        ) : null}
       </View>
 
-      <View style={styles.controlBar}>
+      <View
+        style={[styles.controlBar, isGlass ? styles.controlBarGlass : null]}
+      >
         <Pressable
           onPress={handleDecrement}
           disabled={!canDecrement}
@@ -77,15 +104,20 @@ export function Stepper({
           accessibilityState={{ disabled: !canDecrement }}
           style={({ pressed }) => [
             styles.stepBtn,
-            pressed && canDecrement ? styles.stepBtnPressed : null,
-            !canDecrement ? styles.stepBtnDisabled : null,
+            isGlass ? styles.stepBtnGlass : null,
+            pressed && canDecrement
+              ? isGlass
+                ? styles.stepBtnGlassPressed
+                : styles.stepBtnPressed
+              : null,
+            !canDecrement
+              ? isGlass
+                ? styles.stepBtnGlassDisabled
+                : styles.stepBtnDisabled
+              : null,
           ]}
         >
-          <Icon
-            name="remove"
-            size={20}
-            color={canDecrement ? colors.primary : colors.muted}
-          />
+          <Icon name="remove" size={20} color={decrementIconColor} />
         </Pressable>
 
         <View style={styles.centerBox}>
@@ -95,10 +127,16 @@ export function Stepper({
             keyboardType="number-pad"
             maxLength={String(max).length}
             editable={!disabled}
+            selectionColor={colors.accent}
+            cursorColor={isGlass ? colors.glass.textPrimary : colors.accent}
             accessibilityLabel={`${label} dalam ${unit}`}
-            style={styles.valueInput}
+            style={[styles.valueInput, isGlass ? styles.valueInputGlass : null]}
           />
-          {unit ? <Text style={styles.unit}>{unit}</Text> : null}
+          {unit ? (
+            <Text style={[styles.unit, isGlass ? styles.unitGlass : null]}>
+              {unit}
+            </Text>
+          ) : null}
         </View>
 
         <Pressable
@@ -109,16 +147,16 @@ export function Stepper({
           accessibilityState={{ disabled: !canIncrement }}
           style={({ pressed }) => [
             styles.stepBtn,
-            styles.stepBtnPrimary,
+            isGlass ? styles.stepBtnGlassPrimary : styles.stepBtnPrimary,
             pressed && canIncrement ? styles.stepBtnPrimaryPressed : null,
-            !canIncrement ? styles.stepBtnDisabled : null,
+            !canIncrement
+              ? isGlass
+                ? styles.stepBtnGlassDisabled
+                : styles.stepBtnDisabled
+              : null,
           ]}
         >
-          <Icon
-            name="add"
-            size={20}
-            color={canIncrement ? colors.white : colors.muted}
-          />
+          <Icon name="add" size={20} color={incrementIconColor} />
         </Pressable>
       </View>
     </View>
@@ -197,5 +235,46 @@ const styles = StyleSheet.create({
   unit: {
     ...typography.label,
     color: colors.slateText,
+  },
+  labelGlass: {
+    fontFamily: fonts.sansSemiBold,
+    fontWeight: undefined,
+    color: colors.glass.textPrimary,
+  },
+  helperGlass: {
+    fontFamily: fonts.sansRegular,
+    fontWeight: undefined,
+    color: colors.glass.textMuted,
+  },
+  controlBarGlass: {
+    backgroundColor: colors.glass.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.glass.border,
+  },
+  stepBtnGlass: {
+    backgroundColor: colors.glass.surfaceElevated,
+    borderColor: colors.glass.border,
+  },
+  stepBtnGlassPrimary: {
+    backgroundColor: colors.glass.ctaSurface,
+    borderColor: colors.glass.ctaSurface,
+  },
+  stepBtnGlassPressed: {
+    backgroundColor: colors.glass.surfacePressed,
+  },
+  stepBtnGlassDisabled: {
+    backgroundColor: colors.glass.surfaceMuted,
+    borderColor: colors.glass.divider,
+    opacity: 0.45,
+  },
+  valueInputGlass: {
+    fontFamily: fonts.sansExtraBold,
+    fontWeight: undefined,
+    color: colors.glass.textPrimary,
+  },
+  unitGlass: {
+    fontFamily: fonts.sansMedium,
+    fontWeight: undefined,
+    color: colors.glass.textSecondary,
   },
 });

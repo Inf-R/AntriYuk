@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   businessFormSchema,
   businessSearchFilterSchema,
+  changePasswordSchema,
   deleteAccountConfirmSchema,
   forgotPasswordEmailSchema,
   loginSchema,
@@ -211,6 +212,30 @@ describe('validation.ts — Zod v4 schemas', () => {
     );
     assert.equal(
       walkinGuestSchema.safeParse({ guestName: 'T'.repeat(51) }).success,
+      false
+    );
+  });
+
+  it('changePasswordSchema memvalidasi panjang minimal 8 karakter dan kecocokan konfirmasi', () => {
+    assert.equal(
+      changePasswordSchema.safeParse({
+        newPassword: 'PasswordBaru123',
+        confirmPassword: 'PasswordBaru123',
+      }).success,
+      true
+    );
+    assert.equal(
+      changePasswordSchema.safeParse({
+        newPassword: 'short',
+        confirmPassword: 'short',
+      }).success,
+      false
+    );
+    assert.equal(
+      changePasswordSchema.safeParse({
+        newPassword: 'PasswordBaru123',
+        confirmPassword: 'PasswordLain123',
+      }).success,
       false
     );
   });

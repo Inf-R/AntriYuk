@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { ComponentRef, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   Easing,
@@ -11,9 +12,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useMyBusiness } from '@/hooks/useMyBusiness';
@@ -28,34 +31,31 @@ import {
   useOpenQueue,
   useOwnerQueue,
   useOwnerSession,
+  useOwnerSummary,
   useRecallTicket,
   useTakeWalkinTicket,
 } from '@/hooks/useOwnerSession';
 import { BusinessQrModal } from '@/components/BusinessQrModal';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { getFriendlyErrorMessage } from '@/lib/errors';
+import { getTodayWibDateString } from '@/lib/queueUtils';
 import { speakQueueCall } from '@/lib/speech';
 import { BUSINESS_CATEGORIES, walkinGuestSchema } from '@/lib/validation';
 import { theme } from '@/lib/theme';
 import {
   Banner,
-  Button,
-  Card,
-  CategoryTile,
-  EmptyState,
-  FadeInView,
+  CategoryIcon,
+  GLASS_TAB_BAR_HEIGHT,
+  GlassAmbientBackdrop,
+  GlassPanel,
   Icon,
-  Input,
-  Screen,
-  ScreenHeader,
-  Skeleton,
-  StatTile,
-  StatusPill,
   useReducedMotion,
+  useReduceTransparency,
 } from '@/components/ui';
 
-const HERO_OVERLAP = 32;
 const OWNER_TTS_STORAGE_KEY = 'antriyuk_owner_tts_enabled';
+const SNACKBAR_AUTO_HIDE_MS = 4500;
+const QUEUE_PREVIEW_LIMIT = 4;
 
 function isMissingMigrationRpc(err: unknown, rpcName: string): boolean {
   if (typeof err !== 'object' || err === null) {
@@ -75,9 +75,14 @@ function formatCountdown(remainingSeconds: number): string {
 }
 
 export default function KelolaAntreanDashboardScreen() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { isOnline } = useOnline();
   const reduceMotion = useReducedMotion();
+  const reduceTransparency = useReduceTransparency();
+
+  const backdropRef = useRef<ComponentRef<typeof View> | null>(null);
+  const todayWib = getTodayWibDateString();
 
   const {
     data: business,
@@ -102,6 +107,12 @@ export default function KelolaAntreanDashboardScreen() {
     refetch: refetchQueue,
   } = useOwnerQueue(business?.id);
 
+  const {
+    data: todaySummary,
+    isRefetching: summaryRefetching,
+    refetch: refetchSummary,
+  } = useOwnerSummary(business?.id, todayWib);
+
   const openQueueMutation = useOpenQueue();
   const closeQueueMutation = useCloseQueue();
   const callNextMutation = useCallNext();
@@ -111,13 +122,14 @@ export default function KelolaAntreanDashboardScreen() {
   const recallTicketMutation = useRecallTicket();
 
   const [actionError, setActionError] = useState<string | null>(null);
-  const [emptyQueueNotice, setEmptyQueueNotice] = useState<string | null>(null);
-  const [infoNotice, setInfoNotice] = useState<string | null>(null);
+  const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [ttsEnabled, setTtsEnabled] = useState<boolean>(true);
   const [showQrModal, setShowQrModal] = useState<boolean>(false);
   const [showWalkinModal, setShowWalkinModal] = useState<boolean>(false);
+  const [showAllQueueModal, setShowAllQueueModal] = useState<boolean>(false);
   const [guestNameInput, setGuestNameInput] = useState<string>('');
+  const [walkinInputFocused, setWalkinInputFocused] = useState<boolean>(false);
   const [walkinError, setWalkinError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -139,22 +151,27 @@ export default function KelolaAntreanDashboardScreen() {
   const calledTicket =
     queueItems.find((item) => item.status === 'called') ?? null;
   const waitingTickets = queueItems.filter((item) => item.status === 'waiting');
+  const nextWaitingTicket = waitingTickets[0] ?? null;
+  const previewWaitingTickets = waitingTickets.slice(0, QUEUE_PREVIEW_LIMIT);
   const hasCalled = calledTicket !== null;
   const hasWaiting = waitingTickets.length > 0;
 
   const currentNumber = todaySession?.current_number ?? 0;
+  const activeHeroNumber =
+    calledTicket?.number ?? nextWaitingTicket?.number ?? currentNumber;
   const numberScale = useRef(new Animated.Value(1)).current;
-  const prevNumberRef = useRef<number>(currentNumber);
+  const prevNumberRef = useRef<number>(activeHeroNumber);
+  const ctaScale = useRef(new Animated.Value(1)).current;
 
-  // Animasi halus saat angka Sedang Dilayani berubah (hormati reduce motion)
+  // Satu momen gerak halus saat angka hero berubah (menghormati reduce motion)
   useEffect(() => {
-    if (prevNumberRef.current !== currentNumber) {
-      prevNumberRef.current = currentNumber;
+    if (prevNumberRef.current !== activeHeroNumber) {
+      prevNumberRef.current = activeHeroNumber;
       if (reduceMotion) {
         numberScale.setValue(1);
         return;
       }
-      numberScale.setValue(0.92);
+      numberScale.setValue(0.94);
       Animated.timing(numberScale, {
         toValue: 1,
         duration: theme.motion.base,
@@ -162,7 +179,7 @@ export default function KelolaAntreanDashboardScreen() {
         useNativeDriver: true,
       }).start();
     }
-  }, [currentNumber, numberScale, reduceMotion]);
+  }, [activeHeroNumber, numberScale, reduceMotion]);
 
   // Penghitung mundur dari called_at + grace_minutes (hanya tampilan)
   useEffect(() => {
@@ -177,65 +194,168 @@ export default function KelolaAntreanDashboardScreen() {
     return () => clearInterval(interval);
   }, [calledTicket?.ticket_id, calledTicket?.called_at]);
 
-  // Bersihkan info "Tidak ada antrean menunggu" bila ada tiket baru yang masuk
+  // Tutup snackbar otomatis
   useEffect(() => {
-    if (hasWaiting || hasCalled) {
-      setEmptyQueueNotice(null);
+    if (!snackbarMessage) {
+      return;
     }
-  }, [hasWaiting, hasCalled]);
+    const timer = setTimeout(() => {
+      setSnackbarMessage(null);
+    }, SNACKBAR_AUTO_HIDE_MS);
+    return () => clearTimeout(timer);
+  }, [snackbarMessage]);
+
+  const floatingBottomClearance =
+    Math.max(insets.bottom, theme.spacing.md) +
+    GLASS_TAB_BAR_HEIGHT +
+    theme.spacing.xl;
+
+  const animateCta = (toValue: number) => {
+    if (reduceMotion) return;
+    Animated.timing(ctaScale, {
+      toValue,
+      duration: theme.motion.fast,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start();
+  };
 
   if (businessLoading || sessionLoading || queueLoading) {
     return (
-      <Screen header={<ScreenHeader title="Kelola Antrean" />}>
-        <StatusBar style="dark" />
-        <View style={styles.skeletonStack} accessibilityLabel="Memuat dasbor antrean">
-          <Card style={styles.skeletonCard}>
-            <Skeleton width="55%" height={18} />
-            <Skeleton width="40%" height={68} radius={theme.radii.tile} />
-            <Skeleton width="100%" height={56} radius={theme.radii.button} />
-          </Card>
-          <View style={styles.tilesRow}>
-            <Skeleton width="48%" height={96} radius={theme.radii.tile} />
-            <Skeleton width="48%" height={96} radius={theme.radii.tile} />
+      <View
+        style={styles.root}
+        accessibilityLabel="Memuat konsol antrean pemilik"
+      >
+        <StatusBar style="light" />
+        <GlassAmbientBackdrop backdropRef={backdropRef} />
+        <View
+          style={[
+            styles.skeletonWrap,
+            {
+              paddingTop: insets.top + theme.spacing.md,
+              paddingBottom: floatingBottomClearance,
+            },
+          ]}
+        >
+          <View style={styles.skeletonHeader}>
+            <View style={styles.skeletonCircle} />
+            <View style={styles.skeletonHeaderTexts}>
+              <View style={[styles.skeletonBar, styles.skeletonBarSm]} />
+              <View style={[styles.skeletonBar, styles.skeletonBarLg]} />
+            </View>
+            <View style={styles.skeletonCircle} />
           </View>
-          <Card style={styles.skeletonCard}>
-            <Skeleton width="50%" height={20} />
-            <Skeleton width="100%" height={56} radius={theme.radii.sm} />
-            <Skeleton width="100%" height={56} radius={theme.radii.sm} />
-          </Card>
+
+          <GlassPanel
+            blurTarget={backdropRef}
+            variant="elevated"
+            radius={26}
+            padding={20}
+          >
+            <View style={styles.skeletonHero}>
+              <View style={[styles.skeletonBar, styles.skeletonBarMd]} />
+              <View style={styles.skeletonHeroNum} />
+              <View style={styles.skeletonHeroBtn} />
+            </View>
+          </GlassPanel>
+
+          <View style={styles.bentoRow}>
+            <GlassPanel
+              blurTarget={backdropRef}
+              radius={22}
+              padding={14}
+              style={styles.bentoLeft}
+            >
+              <View style={styles.skeletonQueueList}>
+                <View style={[styles.skeletonBar, styles.skeletonBarMd]} />
+                <View style={styles.skeletonRow} />
+                <View style={styles.skeletonRow} />
+                <View style={styles.skeletonRow} />
+              </View>
+            </GlassPanel>
+
+            <View style={styles.bentoRight}>
+              <View style={styles.bentoGridRow}>
+                <View style={styles.skeletonTile} />
+                <View style={styles.skeletonTile} />
+              </View>
+              <View style={styles.bentoGridRow}>
+                <View style={styles.skeletonTile} />
+                <View style={styles.skeletonTile} />
+              </View>
+            </View>
+          </View>
         </View>
-      </Screen>
+      </View>
     );
   }
 
   if (businessError || !business) {
     return (
-      <Screen header={<ScreenHeader title="Kelola Antrean" />}>
-        <StatusBar style="dark" />
-        <OfflineBanner />
-        <Card>
-          <EmptyState
-            illustration="empty"
-            title="Gagal Memuat Dasbor"
-            description={
-              businessError
-                ? getFriendlyErrorMessage(businessError)
-                : 'Data usaha belum tersedia.'
-            }
-            actionLabel="Coba Lagi"
-            onAction={() => {
-              void refetchBusiness();
-            }}
-          />
-        </Card>
-      </Screen>
+      <View style={styles.root}>
+        <StatusBar style="light" />
+        <GlassAmbientBackdrop backdropRef={backdropRef} />
+        <View
+          style={[
+            styles.errorScreenWrap,
+            {
+              paddingTop: insets.top + theme.spacing.xl,
+              paddingBottom: floatingBottomClearance,
+            },
+          ]}
+        >
+          <OfflineBanner />
+          <GlassPanel
+            blurTarget={backdropRef}
+            variant="elevated"
+            radius={24}
+            padding={24}
+          >
+            <View style={styles.errorCardBody}>
+              <View style={styles.errorIconCircle}>
+                <Icon
+                  name="alert-circle-outline"
+                  size={28}
+                  color={theme.colors.glass.statusDangerAccent}
+                />
+              </View>
+              <Text style={styles.errorTitle} accessibilityRole="header">
+                Gagal Memuat Dasbor
+              </Text>
+              <Text style={styles.errorDesc}>
+                {businessError
+                  ? getFriendlyErrorMessage(businessError)
+                  : 'Data usaha belum tersedia.'}
+              </Text>
+              <Pressable
+                onPress={() => {
+                  void refetchBusiness();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Muat ulang data usaha"
+                style={({ pressed }) => [
+                  styles.heroCtaPill,
+                  pressed ? styles.pressedOpacity : null,
+                ]}
+              >
+                <Icon
+                  name="refresh-outline"
+                  size={18}
+                  color={theme.colors.glass.ctaText}
+                />
+                <Text style={styles.heroCtaText}>Coba Lagi</Text>
+              </Pressable>
+            </View>
+          </GlassPanel>
+        </View>
+      </View>
     );
   }
 
   const isQueueOpen =
     todaySession?.status === 'open' && business.is_queue_open;
   const lastNumber = todaySession?.last_number ?? 0;
-  const waitingCount = todaySession?.waiting_count ?? 0;
+  const doneTodayCount = todaySummary?.done ?? 0;
 
   const categoryLabel =
     BUSINESS_CATEGORIES.find((c) => c.value === business.category)?.label ??
@@ -251,9 +371,10 @@ export default function KelolaAntreanDashboardScreen() {
     takeWalkinMutation.isPending ||
     recallTicketMutation.isPending;
 
-  const isRefreshing = sessionRefetching || queueRefetching;
+  const isRefreshing =
+    sessionRefetching || queueRefetching || summaryRefetching;
 
-  // Hitung sisa waktu untuk kartu "Sedang dipanggil"
+  // Hitung sisa waktu untuk tiket "Sedang dipanggil"
   let remainingSeconds = 0;
   let isGraceExpired = false;
   if (calledTicket?.called_at) {
@@ -265,7 +386,12 @@ export default function KelolaAntreanDashboardScreen() {
 
   async function handleRefreshAll(): Promise<void> {
     setActionError(null);
-    await Promise.all([refetchBusiness(), refetchSession(), refetchQueue()]);
+    await Promise.all([
+      refetchBusiness(),
+      refetchSession(),
+      refetchQueue(),
+      refetchSummary(),
+    ]);
   }
 
   async function handleOpenQueue(): Promise<void> {
@@ -273,9 +399,10 @@ export default function KelolaAntreanDashboardScreen() {
       return;
     }
     setActionError(null);
-    setEmptyQueueNotice(null);
+    setSnackbarMessage(null);
     try {
       await openQueueMutation.mutateAsync(business.id);
+      setSnackbarMessage('Sesi antrean hari ini dibuka.');
     } catch (err: unknown) {
       setActionError(getFriendlyErrorMessage(err));
     }
@@ -299,9 +426,10 @@ export default function KelolaAntreanDashboardScreen() {
           onPress: () => {
             void (async () => {
               setActionError(null);
-              setEmptyQueueNotice(null);
+              setSnackbarMessage(null);
               try {
                 await closeQueueMutation.mutateAsync(business.id);
+                setSnackbarMessage('Sesi antrean hari ini ditutup.');
               } catch (err: unknown) {
                 setActionError(getFriendlyErrorMessage(err));
               }
@@ -317,15 +445,14 @@ export default function KelolaAntreanDashboardScreen() {
       return;
     }
     setActionError(null);
-    setEmptyQueueNotice(null);
-    setInfoNotice(null);
+    setSnackbarMessage(null);
     try {
       const nextTicket = await callNextMutation.mutateAsync({
         businessId: business.id,
         previous,
       });
       if (nextTicket === null) {
-        setEmptyQueueNotice('Tidak ada antrean menunggu');
+        setSnackbarMessage('Tidak ada antrean menunggu.');
       } else if (ttsEnabled) {
         const customerName =
           queueItems.find((item) => item.ticket_id === nextTicket.id)
@@ -342,6 +469,11 @@ export default function KelolaAntreanDashboardScreen() {
   function handleToggleTts(): void {
     const nextValue = !ttsEnabled;
     setTtsEnabled(nextValue);
+    setSnackbarMessage(
+      nextValue
+        ? 'Suara panggilan otomatis aktif.'
+        : 'Suara panggilan otomatis dimatikan.'
+    );
     void AsyncStorage.setItem(
       OWNER_TTS_STORAGE_KEY,
       nextValue ? 'true' : 'false'
@@ -355,8 +487,7 @@ export default function KelolaAntreanDashboardScreen() {
       return;
     }
     setActionError(null);
-    setEmptyQueueNotice(null);
-    setInfoNotice(null);
+    setSnackbarMessage(null);
 
     if (ttsEnabled) {
       speakQueueCall(ticket.number, ticket.display_name);
@@ -364,11 +495,11 @@ export default function KelolaAntreanDashboardScreen() {
 
     try {
       await recallTicketMutation.mutateAsync(ticket.ticket_id);
-      setInfoNotice(`Panggilan ulang nomor #${ticket.number} berhasil dikirim.`);
+      setSnackbarMessage(`Panggilan ulang #${ticket.number} dikirim.`);
     } catch (err: unknown) {
       if (isMissingMigrationRpc(err, 'recall_ticket')) {
-        setInfoNotice(
-          'Suara panggilan diputar. Jalankan migrasi 0005_walkin_recall_and_analytics.sql di Supabase untuk mencatat riwayat panggil ulang.'
+        setSnackbarMessage(
+          'Suara diputar. Jalankan migrasi 0005 di Supabase untuk mencatat riwayat recall.'
         );
       } else {
         setActionError(getFriendlyErrorMessage(err));
@@ -399,8 +530,7 @@ export default function KelolaAntreanDashboardScreen() {
 
     setWalkinError(null);
     setActionError(null);
-    setEmptyQueueNotice(null);
-    setInfoNotice(null);
+    setSnackbarMessage(null);
     try {
       const created = await takeWalkinMutation.mutateAsync({
         businessId: business.id,
@@ -408,8 +538,8 @@ export default function KelolaAntreanDashboardScreen() {
       });
       setShowWalkinModal(false);
       setGuestNameInput('');
-      setInfoNotice(
-        `Tiket walk-in #${created.number} atas nama ${parsed.data.guestName} berhasil ditambahkan.`
+      setSnackbarMessage(
+        `Walk-In #${created.number} (${parsed.data.guestName}) ditambahkan.`
       );
     } catch (err: unknown) {
       if (isMissingMigrationRpc(err, 'take_walkin_ticket')) {
@@ -427,9 +557,10 @@ export default function KelolaAntreanDashboardScreen() {
       return;
     }
     setActionError(null);
-    setEmptyQueueNotice(null);
+    setSnackbarMessage(null);
     try {
       await finishTicketMutation.mutateAsync(ticketId);
+      setSnackbarMessage('Layanan selesai ditandai.');
     } catch (err: unknown) {
       setActionError(getFriendlyErrorMessage(err));
     }
@@ -440,20 +571,92 @@ export default function KelolaAntreanDashboardScreen() {
       return;
     }
     setActionError(null);
-    setEmptyQueueNotice(null);
+    setSnackbarMessage(null);
     try {
       await markNoShowMutation.mutateAsync(ticketId);
+      setSnackbarMessage('Pelanggan ditandai tidak hadir.');
     } catch (err: unknown) {
       setActionError(getFriendlyErrorMessage(err));
     }
   }
 
+  function handleConfirmNoShow(ticket: OwnerQueueItem): void {
+    if (isMutating) {
+      return;
+    }
+    const detailText = hasWaiting
+      ? `Nomor #${ticket.number} (${ticket.display_name}) akan ditandai tidak hadir dan sistem langsung memanggil nomor berikutnya.`
+      : `Nomor #${ticket.number} (${ticket.display_name}) akan ditandai tidak hadir dan loket kembali siap.`;
+
+    Alert.alert(`Tandai #${ticket.number} Tidak Hadir?`, detailText, [
+      {
+        text: 'Batal',
+        style: 'cancel',
+      },
+      {
+        text: hasWaiting ? 'Ya, Lanjut Berikutnya' : 'Ya, Tidak Hadir',
+        style: 'destructive',
+        onPress: () => {
+          if (hasWaiting) {
+            void handleCallNext('no_show');
+          } else {
+            void handleMarkNoShow(ticket.ticket_id);
+          }
+        },
+      },
+    ]);
+  }
+
+  // Konfigurasi CTA pil putih di dalam kartu hero
+  const primaryHeroLabel = !isQueueOpen
+    ? 'Buka Antrean Hari Ini'
+    : !hasCalled
+      ? nextWaitingTicket
+        ? `Panggil #${nextWaitingTicket.number}`
+        : 'Panggil Berikutnya'
+      : hasWaiting
+        ? nextWaitingTicket
+          ? `Selesai & Panggil #${nextWaitingTicket.number}`
+          : 'Selesai & Panggil'
+        : 'Tandai Selesai';
+
+  const primaryHeroLoading = !isQueueOpen
+    ? openQueueMutation.isPending
+    : !hasCalled || hasWaiting
+      ? callNextMutation.isPending
+      : finishTicketMutation.isPending;
+
+  function handlePrimaryHeroPress(): void {
+    if (!isQueueOpen) {
+      void handleOpenQueue();
+      return;
+    }
+    if (!hasCalled || hasWaiting) {
+      void handleCallNext('done');
+      return;
+    }
+    if (calledTicket) {
+      void handleFinishTicket(calledTicket.ticket_id);
+    }
+  }
+
+  const recallDisabled =
+    isMutating || !calledTicket || calledTicket.recall_count >= 3;
+
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
+      <GlassAmbientBackdrop backdropRef={backdropRef} />
+
       <ScrollView
         style={styles.flex}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: insets.top + theme.spacing.md,
+            paddingBottom: floatingBottomClearance,
+          },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -461,486 +664,726 @@ export default function KelolaAntreanDashboardScreen() {
             onRefresh={() => {
               void handleRefreshAll();
             }}
+            tintColor={theme.colors.glass.textPrimary}
             colors={[theme.colors.primary]}
           />
         }
       >
-        {/* 1. HEADER GELAP SOLID (#2B2D42) */}
-        <View
-          style={[
-            styles.headerDark,
-            { paddingTop: insets.top + theme.spacing.md },
-          ]}
-        >
-          <View style={styles.headerTopRow}>
-            <CategoryTile
+        {/* 1. HEADER EDITORIAL (AVATAR KACA + SALAM + NAMA TOKO SERIF MIRING + SUARA TTS) */}
+        <View style={styles.headerRow}>
+          <GlassPanel
+            blurTarget={backdropRef}
+            variant="elevated"
+            radius={theme.radii.pill}
+            style={styles.avatarGlass}
+            contentStyle={styles.avatarContent}
+          >
+            <CategoryIcon
               category={business.category}
-              size={48}
-              iconSize={24}
+              size={22}
+              color={theme.colors.glass.textPrimary}
             />
-            <View style={styles.headerTexts}>
-              <Text
-                style={styles.businessName}
-                numberOfLines={1}
-                accessibilityRole="header"
-              >
-                {business.name}
-              </Text>
-              <Text style={styles.categoryAddress} numberOfLines={1}>
-                {categoryLabel}
-                {business.address ? ` • ${business.address}` : ''}
+          </GlassPanel>
+
+          <View style={styles.headerCenter}>
+            <Text style={styles.greetingLabel}>Selamat datang kembali</Text>
+            <Text
+              style={styles.businessNameSerif}
+              numberOfLines={1}
+              accessibilityRole="header"
+            >
+              {business.name}
+            </Text>
+            <View style={styles.statusSubRow}>
+              <View
+                style={[
+                  styles.statusDot,
+                  isQueueOpen ? styles.statusDotOpen : styles.statusDotClosed,
+                ]}
+              />
+              <Text style={styles.statusSubText} numberOfLines={1}>
+                {isQueueOpen ? 'Buka' : 'Tutup'} · {categoryLabel}
+                {business.address ? ` · ${business.address}` : ''}
               </Text>
             </View>
-            <StatusPill status={isQueueOpen ? 'open' : 'closed'} />
           </View>
 
-          <View style={styles.headerUtilsRow}>
-            <Pressable
-              onPress={() => setShowQrModal(true)}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel="Tampilkan QR Code loket antrean"
-              style={({ pressed }) => [
-                styles.headerUtilBtn,
-                pressed ? styles.headerUtilBtnPressed : null,
-              ]}
-            >
-              <Icon
-                name="qr-code-outline"
-                size={15}
-                color={theme.colors.onInk}
-              />
-              <Text style={styles.headerUtilText}>QR Loket</Text>
-            </Pressable>
-
-            <Pressable
-              onPress={handleToggleTts}
-              hitSlop={6}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: ttsEnabled }}
-              accessibilityLabel={`Suara panggilan otomatis ${ttsEnabled ? 'aktif' : 'mati'}`}
-              style={({ pressed }) => [
-                styles.headerUtilBtn,
-                ttsEnabled ? styles.headerUtilBtnActive : null,
-                pressed ? styles.headerUtilBtnPressed : null,
-              ]}
-            >
-              <Icon
-                name={ttsEnabled ? 'volume-high-outline' : 'volume-mute-outline'}
-                size={15}
-                color={theme.colors.onInk}
-              />
-              <Text style={styles.headerUtilText}>
-                Suara: {ttsEnabled ? 'Aktif' : 'Mati'}
-              </Text>
-            </Pressable>
-          </View>
+          <GlassPanel
+            blurTarget={backdropRef}
+            variant={ttsEnabled ? 'cobalt' : 'default'}
+            radius={theme.radii.pill}
+            onPress={handleToggleTts}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: ttsEnabled }}
+            accessibilityLabel={`Suara panggilan otomatis ${ttsEnabled ? 'aktif' : 'mati'}`}
+            style={styles.ttsButtonGlass}
+            contentStyle={styles.ttsButtonContent}
+          >
+            <Icon
+              name={ttsEnabled ? 'volume-high' : 'volume-mute-outline'}
+              size={20}
+              color={theme.colors.glass.textPrimary}
+            />
+          </GlassPanel>
         </View>
 
-        <FadeInView style={styles.bodyContent}>
-          {/* 2. KARTU HERO NOMOR ANTREAN SAAT INI */}
-          <Card style={styles.heroCard}>
-            <Text style={styles.heroLabel}>Nomor Antrean Saat Ini</Text>
-            <Animated.View style={{ transform: [{ scale: numberScale }] }}>
-              <Text
-                style={styles.heroNumber}
-                accessibilityRole="header"
-                accessibilityLabel={`Nomor sedang dilayani ${currentNumber}`}
-              >
-                {currentNumber}
+        <OfflineBanner />
+
+        {sessionError || queueError ? (
+          <Banner
+            tone="danger"
+            title="Gagal memuat data antrean"
+            message={getFriendlyErrorMessage(sessionError ?? queueError)}
+            actionLabel="Coba Lagi"
+            onAction={() => {
+              void handleRefreshAll();
+            }}
+          />
+        ) : null}
+
+        {actionError ? (
+          <Banner
+            tone="danger"
+            message={actionError}
+            actionLabel="Tutup"
+            onAction={() => setActionError(null)}
+          />
+        ) : null}
+
+        {/* 2. KARTU HERO KACA (SATU KARTU, EMPAT KONDISI) */}
+        <GlassPanel
+          blurTarget={backdropRef}
+          variant={
+            isQueueOpen && calledTicket && isGraceExpired
+              ? 'danger'
+              : 'elevated'
+          }
+          intensity={44}
+          radius={26}
+          padding={20}
+        >
+          <View style={styles.heroCardInner}>
+            {/* Baris judul hero (campuran Sans + Serif miring) & badge timer/meta */}
+            <View style={styles.heroTopRow}>
+              <Text style={styles.heroTitleMix} numberOfLines={2}>
+                {!isQueueOpen ? (
+                  <>
+                    Antrean sedang{' '}
+                    <Text style={styles.heroTitleSerifItalic}>tutup</Text>
+                  </>
+                ) : calledTicket ? (
+                  <>
+                    Nomor antrean{' '}
+                    <Text style={styles.heroTitleSerifItalic}>saat ini</Text>
+                  </>
+                ) : nextWaitingTicket ? (
+                  <>
+                    Antrean siap{' '}
+                    <Text style={styles.heroTitleSerifItalic}>dipanggil</Text>
+                  </>
+                ) : (
+                  <>
+                    Loket siap{' '}
+                    <Text style={styles.heroTitleSerifItalic}>melayani</Text>
+                  </>
+                )}
               </Text>
-            </Animated.View>
 
-            {!isQueueOpen ? (
-              <Button
-                label="Buka antrean"
-                size="xl"
-                iconLeft="play"
-                onPress={() => {
-                  void handleOpenQueue();
-                }}
-                loading={openQueueMutation.isPending}
-                disabled={isMutating}
-                accessibilityLabel="Buka antrean usaha hari ini"
-                style={styles.heroActionBtn}
-              />
-            ) : !hasCalled ? (
-              <Button
-                label="Panggil Berikutnya"
-                size="xl"
-                iconRight="arrow-forward"
-                onPress={() => {
-                  void handleCallNext('done');
-                }}
-                loading={callNextMutation.isPending}
-                disabled={isMutating}
-                accessibilityLabel="Panggil nomor antrean berikutnya"
-                style={styles.heroActionBtn}
-              />
-            ) : null}
-          </Card>
-
-          <OfflineBanner />
-
-          {sessionError || queueError ? (
-            <Banner
-              tone="danger"
-              title="Gagal memuat data antrean"
-              message={getFriendlyErrorMessage(sessionError ?? queueError)}
-              actionLabel="Coba Lagi"
-              onAction={() => {
-                void handleRefreshAll();
-              }}
-            />
-          ) : null}
-
-          {actionError ? <Banner tone="danger" message={actionError} /> : null}
-
-          {emptyQueueNotice ? (
-            <Banner
-              tone="info"
-              icon="information-circle"
-              message={emptyQueueNotice}
-            />
-          ) : null}
-
-          {infoNotice ? (
-            <Banner
-              tone="info"
-              icon="volume-high-outline"
-              message={infoNotice}
-            />
-          ) : null}
-
-          {/* 3. DUA STATTILE: NOMOR TERAKHIR & JUMLAH MENUNGGU */}
-          <View style={styles.tilesRow}>
-            <StatTile
-              label="Nomor Terakhir"
-              value={lastNumber}
-              variant="card"
-              icon="pricetag-outline"
-              iconTone="primary"
-            />
-            <StatTile
-              label="Jumlah Menunggu"
-              value={waitingCount}
-              variant="filledAccent"
-              icon="people-outline"
-            />
-          </View>
-
-          {/* 4. KARTU "SEDANG DIPANGGIL" + TOMBOL KONTROL PANGGILAN */}
-          {isQueueOpen && calledTicket ? (
-            <Card
-              style={[
-                styles.calledCard,
-                isGraceExpired
-                  ? styles.calledCardExpired
-                  : styles.calledCardActive,
-              ]}
-            >
-              <View style={styles.calledHeaderRow}>
-                <View style={styles.calledLabelRow}>
-                  <Icon
-                    name="megaphone"
-                    size={18}
-                    color={
-                      isGraceExpired
-                        ? theme.colors.status.cancelled.text
-                        : theme.colors.status.called.text
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.calledSectionLabel,
-                      isGraceExpired
-                        ? styles.calledTextExpired
-                        : styles.calledTextActive,
-                    ]}
-                  >
-                    Sedang dipanggil
-                  </Text>
-                </View>
-
+              {isQueueOpen && calledTicket ? (
                 <View
                   style={[
-                    styles.timerBadge,
+                    styles.timerGlassPill,
                     isGraceExpired
-                      ? styles.timerBadgeExpired
-                      : styles.timerBadgeActive,
+                      ? styles.timerGlassPillExpired
+                      : styles.timerGlassPillActive,
                   ]}
+                  accessible
+                  accessibilityLabel={
+                    isGraceExpired
+                      ? 'Waktu tunggu habis'
+                      : `Sisa waktu ${formatCountdown(remainingSeconds)}`
+                  }
                 >
                   <Icon
-                    name="timer-outline"
-                    size={14}
+                    name={
+                      isGraceExpired ? 'alert-circle-outline' : 'timer-outline'
+                    }
+                    size={13}
                     color={
                       isGraceExpired
-                        ? theme.colors.statusInk.cancelled
-                        : theme.colors.statusInk.called
+                        ? theme.colors.glass.statusDangerAccent
+                        : theme.colors.glass.statusOpenDot
                     }
                   />
                   <Text
                     style={[
-                      styles.timerBadgeText,
-                      isGraceExpired
-                        ? styles.timerBadgeTextExpired
-                        : styles.timerBadgeTextActive,
+                      styles.timerGlassText,
+                      isGraceExpired ? styles.timerGlassTextExpired : null,
                     ]}
                   >
                     {isGraceExpired
-                      ? '00:00 • Waktu Habis'
-                      : `Sisa ${formatCountdown(remainingSeconds)}`}
+                      ? '00:00 · Habis'
+                      : formatCountdown(remainingSeconds)}
                   </Text>
                 </View>
-              </View>
+              ) : lastNumber > 0 ? (
+                <View style={styles.metaGlassPill}>
+                  <Text style={styles.metaGlassText}>
+                    Terakhir #{lastNumber}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
 
-              <View style={styles.calledMainRow}>
-                <View
-                  style={[
-                    styles.calledNumberCircle,
-                    isGraceExpired
-                      ? styles.calledNumberCircleExpired
-                      : styles.calledNumberCircleActive,
-                  ]}
-                >
+            {/* Area angka hero & identitas tamu */}
+            <View style={styles.heroCenterBlock}>
+              {!isQueueOpen ? (
+                <>
                   <Text
-                    style={[
-                      styles.calledNumber,
-                      isGraceExpired
-                        ? styles.calledTextExpired
-                        : styles.calledTextActive,
-                    ]}
+                    style={styles.heroNumberMuted}
+                    accessibilityRole="header"
+                    accessibilityLabel="Antrean belum dibuka"
                   >
-                    {calledTicket.number}
+                    —
                   </Text>
-                </View>
+                  <Text style={styles.heroSubtitleCentered}>
+                    Buka sesi untuk mulai menerima nomor antrean hari ini (WIB).
+                  </Text>
+                </>
+              ) : calledTicket ? (
+                <>
+                  <Animated.View style={{ transform: [{ scale: numberScale }] }}>
+                    <Text
+                      style={[
+                        styles.heroNumberActive,
+                        isGraceExpired ? styles.heroNumberExpired : null,
+                      ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      accessibilityRole="header"
+                      accessibilityLabel={`Nomor antrean saat ini ${calledTicket.number}`}
+                    >
+                      {calledTicket.number}
+                    </Text>
+                  </Animated.View>
 
-                <View style={styles.calledCustomerBlock}>
-                  <View style={styles.nameWithBadgeRow}>
-                    <Text style={styles.calledCustomerName}>
+                  <View style={styles.heroCustomerRow}>
+                    <Text style={styles.heroCustomerName} numberOfLines={1}>
                       {calledTicket.display_name}
                     </Text>
                     {calledTicket.source === 'walk_in' ? (
-                      <View style={styles.walkinBadge}>
-                        <Text style={styles.walkinBadgeText}>Walk-In</Text>
+                      <View style={styles.walkinGlassPill}>
+                        <Text style={styles.walkinGlassText}>Walk-In</Text>
                       </View>
                     ) : null}
                   </View>
+
                   <Text
                     style={[
-                      styles.calledSubtext,
-                      isGraceExpired ? styles.calledTextExpired : null,
+                      styles.heroSubMeta,
+                      isGraceExpired ? styles.heroSubMetaExpired : null,
                     ]}
                   >
                     {isGraceExpired
-                      ? `Batas tunggu ${business.grace_minutes} menit telah terlampaui`
-                      : `Batas kedatangan ${business.grace_minutes} menit sejak dipanggil`}
+                      ? `Melebihi batas tunggu ${business.grace_minutes} menit`
+                      : calledTicket.called_at
+                        ? `Dipanggil ${formatWibTimeOnly(calledTicket.called_at)} WIB · batas ${business.grace_minutes} mnt`
+                        : `Batas kedatangan ${business.grace_minutes} menit`}
                   </Text>
-                </View>
-              </View>
+                </>
+              ) : nextWaitingTicket ? (
+                <>
+                  <Animated.View style={{ transform: [{ scale: numberScale }] }}>
+                    <Text
+                      style={styles.heroNumberActive}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      accessibilityRole="header"
+                      accessibilityLabel={`Antrean berikutnya nomor ${nextWaitingTicket.number}`}
+                    >
+                      {nextWaitingTicket.number}
+                    </Text>
+                  </Animated.View>
 
-              <Button
-                label={
-                  calledTicket.recall_count > 0
-                    ? `Panggil ulang (${calledTicket.recall_count}/3)`
-                    : 'Panggil ulang'
-                }
-                variant="secondary"
-                iconLeft="volume-high-outline"
-                onPress={() => {
-                  void handleRecallTicket(calledTicket);
-                }}
-                loading={recallTicketMutation.isPending}
-                disabled={isMutating || calledTicket.recall_count >= 3}
-                accessibilityLabel="Panggil ulang nomor yang sedang dilayani"
-              />
+                  <View style={styles.heroCustomerRow}>
+                    <Text style={styles.heroCustomerName} numberOfLines={1}>
+                      {nextWaitingTicket.display_name}
+                    </Text>
+                    {nextWaitingTicket.source === 'walk_in' ? (
+                      <View style={styles.walkinGlassPill}>
+                        <Text style={styles.walkinGlassText}>Walk-In</Text>
+                      </View>
+                    ) : null}
+                  </View>
 
-              {/* KONDISI B: Ada yang dipanggil dan masih ada yang menunggu */}
-              {hasWaiting ? (
-                <View style={styles.actionButtonsStack}>
-                  <Button
-                    label="Selesai, panggil berikutnya"
-                    size="xl"
-                    variant="primary"
-                    iconLeft="checkmark-done"
-                    onPress={() => {
-                      void handleCallNext('done');
-                    }}
-                    loading={callNextMutation.isPending}
-                    disabled={isMutating}
-                    accessibilityLabel="Tandai selesai dan panggil berikutnya"
-                  />
-                  <Button
-                    label="Tidak hadir, panggil berikutnya"
-                    size="l"
-                    variant="dangerOutline"
-                    iconLeft="person-remove-outline"
-                    onPress={() => {
-                      void handleCallNext('no_show');
-                    }}
-                    loading={callNextMutation.isPending}
-                    disabled={isMutating}
-                    accessibilityLabel="Tandai tidak hadir dan panggil berikutnya"
-                  />
-                </View>
+                  <Text style={styles.heroSubMeta}>
+                    Menunggu sejak{' '}
+                    {formatWibTimeOnly(nextWaitingTicket.created_at)} WIB
+                  </Text>
+                </>
               ) : (
-                /* KONDISI C: Ada yang dipanggil dan tidak ada yang menunggu */
-                <View style={styles.actionButtonsStack}>
-                  <Button
-                    label="Selesai"
-                    size="xl"
-                    variant="primary"
-                    iconLeft="checkmark-circle-outline"
-                    onPress={() => {
-                      void handleFinishTicket(calledTicket.ticket_id);
-                    }}
-                    loading={finishTicketMutation.isPending}
-                    disabled={isMutating}
-                    accessibilityLabel="Tandai tiket selesai"
-                  />
-                  <Button
-                    label="Tidak hadir"
-                    size="l"
-                    variant="dangerOutline"
-                    iconLeft="person-remove-outline"
-                    onPress={() => {
-                      void handleMarkNoShow(calledTicket.ticket_id);
-                    }}
-                    loading={markNoShowMutation.isPending}
-                    disabled={isMutating}
-                    accessibilityLabel="Tandai pelanggan tidak hadir"
-                  />
-                </View>
-              )}
-            </Card>
-          ) : null}
-
-          {/* 5. DAFTAR ANTREAN AKTIF */}
-          <Card>
-            <View style={styles.queueHeaderRow}>
-              <Text style={styles.sectionTitle} accessibilityRole="header">
-                Daftar Antrean Aktif
-              </Text>
-              <View style={styles.queueHeaderRight}>
-                <View style={styles.queueCountChip}>
-                  <Text style={styles.queueCountText}>
-                    {queueItems.length} tiket
+                <>
+                  <Text
+                    style={styles.heroNumberMuted}
+                    accessibilityRole="header"
+                    accessibilityLabel="Belum ada antrean aktif"
+                  >
+                    0
                   </Text>
-                </View>
-                {isQueueOpen ? (
+                  <Text style={styles.heroSubtitleCentered}>
+                    Belum ada antrean. Bagikan QR Loket atau tambah tamu
+                    Walk-In.
+                  </Text>
+                </>
+              )}
+            </View>
+
+            {/* Tombol pil putih kontras tinggi (Pure White + Deep Cobalt) */}
+            <Animated.View style={{ transform: [{ scale: ctaScale }] }}>
+              <Pressable
+                onPress={handlePrimaryHeroPress}
+                onPressIn={() => animateCta(theme.motion.pressScale)}
+                onPressOut={() => animateCta(1)}
+                disabled={isMutating}
+                accessibilityRole="button"
+                accessibilityLabel={primaryHeroLabel}
+                accessibilityState={{
+                  disabled: isMutating,
+                  busy: primaryHeroLoading,
+                }}
+                style={({ pressed }) => [
+                  styles.heroCtaPill,
+                  pressed ? styles.heroCtaPressed : null,
+                  isMutating && !primaryHeroLoading
+                    ? styles.disabledOpacity
+                    : null,
+                ]}
+              >
+                {primaryHeroLoading ? (
+                  <ActivityIndicator
+                    color={theme.colors.glass.ctaText}
+                    accessibilityLabel="Memproses"
+                  />
+                ) : (
+                  <>
+                    {!isQueueOpen ? (
+                      <Icon
+                        name="play"
+                        size={18}
+                        color={theme.colors.glass.ctaText}
+                      />
+                    ) : hasCalled ? (
+                      <Icon
+                        name={
+                          hasWaiting
+                            ? 'checkmark-done'
+                            : 'checkmark-circle-outline'
+                        }
+                        size={20}
+                        color={theme.colors.glass.ctaText}
+                      />
+                    ) : null}
+
+                    <Text style={styles.heroCtaText} numberOfLines={1}>
+                      {primaryHeroLabel}
+                    </Text>
+
+                    {isQueueOpen && !hasCalled ? (
+                      <Icon
+                        name="arrow-forward"
+                        size={18}
+                        color={theme.colors.glass.ctaText}
+                      />
+                    ) : null}
+                  </>
+                )}
+              </Pressable>
+            </Animated.View>
+
+            {/* Aksi sekunder saat ada tiket sedang dipanggil */}
+            {isQueueOpen && calledTicket ? (
+              <View style={styles.heroSecondaryWrap}>
+                <View style={styles.glassDividerLine} />
+                <View style={styles.heroSecondaryRow}>
                   <Pressable
-                    onPress={handleOpenWalkinModal}
-                    disabled={isMutating}
-                    hitSlop={6}
+                    onPress={() => {
+                      void handleRecallTicket(calledTicket);
+                    }}
+                    disabled={recallDisabled}
                     accessibilityRole="button"
-                    accessibilityLabel="Tambah pelanggan walk-in tanpa aplikasi"
+                    accessibilityLabel="Panggil ulang nomor yang sedang dilayani"
+                    accessibilityState={{
+                      disabled: recallDisabled,
+                      busy: recallTicketMutation.isPending,
+                    }}
                     style={({ pressed }) => [
-                      styles.walkinAddChip,
-                      pressed ? styles.walkinAddChipPressed : null,
-                      isMutating ? styles.walkinAddChipDisabled : null,
+                      styles.secondaryGlassBtn,
+                      styles.recallGlassBtn,
+                      pressed ? styles.pressedOpacity : null,
+                      recallDisabled ? styles.disabledOpacity : null,
                     ]}
                   >
-                    <Icon
-                      name="person-add-outline"
-                      size={14}
-                      color={theme.colors.white}
-                    />
-                    <Text style={styles.walkinAddText}>Walk-In</Text>
+                    {recallTicketMutation.isPending ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={theme.colors.glass.textPrimary}
+                      />
+                    ) : (
+                      <Icon
+                        name="volume-high-outline"
+                        size={16}
+                        color={theme.colors.glass.textPrimary}
+                      />
+                    )}
+                    <Text style={styles.secondaryGlassBtnText} numberOfLines={1}>
+                      {calledTicket.recall_count > 0
+                        ? `Panggil ulang ${calledTicket.recall_count}/3`
+                        : 'Panggil ulang'}
+                    </Text>
                   </Pressable>
-                ) : null}
+
+                  <Pressable
+                    onPress={() => handleConfirmNoShow(calledTicket)}
+                    disabled={isMutating}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Tandai nomor ${calledTicket.number} tidak hadir`}
+                    accessibilityState={{
+                      disabled: isMutating,
+                      busy: markNoShowMutation.isPending,
+                    }}
+                    style={({ pressed }) => [
+                      styles.secondaryGlassBtn,
+                      styles.noShowGlassBtn,
+                      pressed ? styles.pressedOpacity : null,
+                      isMutating ? styles.disabledOpacity : null,
+                    ]}
+                  >
+                    {markNoShowMutation.isPending ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={theme.colors.glass.statusDangerText}
+                      />
+                    ) : (
+                      <Icon
+                        name="person-remove-outline"
+                        size={16}
+                        color={theme.colors.glass.statusDangerAccent}
+                      />
+                    )}
+                    <Text
+                      style={styles.noShowGlassBtnText}
+                      numberOfLines={1}
+                    >
+                      Tidak hadir
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : null}
+          </View>
+        </GlassPanel>
+
+        {/* 3. BENTO SPLIT ROW (KIRI: ANTREAN MENUNGGU · KANAN: GRID AKSI KACA 2x2) */}
+        <View style={styles.bentoRow}>
+          {/* KIRI: KARTU ANTREAN MENUNGGU */}
+          <GlassPanel
+            blurTarget={backdropRef}
+            variant="default"
+            intensity={36}
+            radius={22}
+            padding={14}
+            style={styles.bentoLeft}
+            contentStyle={styles.queueCardContent}
+          >
+            <View style={styles.queueCardHeader}>
+              <Text style={styles.queueCardTitle} accessibilityRole="header">
+                Antrean
+              </Text>
+              <View style={styles.queueCountGlassPill}>
+                <Text style={styles.queueCountGlassText}>
+                  {waitingTickets.length}
+                </Text>
               </View>
             </View>
 
-            {queueItems.length === 0 ? (
-              <EmptyState
-                illustration="empty"
-                illustrationSize={128}
-                title="Belum ada yang antre"
-                description="Tiket pelanggan yang masuk akan otomatis muncul secara waktu-nyata di sini."
-              />
+            {previewWaitingTickets.length === 0 ? (
+              <View style={styles.queueEmptyCompact}>
+                <Icon
+                  name="people-outline"
+                  size={20}
+                  color={theme.colors.glass.textMuted}
+                />
+                <Text style={styles.queueEmptyTitle}>
+                  {isQueueOpen ? 'Belum ada antrean' : 'Sesi tutup'}
+                </Text>
+                <Text style={styles.queueEmptyHint}>
+                  {isQueueOpen
+                    ? 'Nomor baru otomatis muncul di sini.'
+                    : 'Buka sesi untuk mulai menerima tiket.'}
+                </Text>
+              </View>
             ) : (
-              <View style={styles.queueList}>
-                {queueItems.map((item) => {
-                  const isItemCalled = item.status === 'called';
+              <View style={styles.queuePreviewList}>
+                {previewWaitingTickets.map((item, idx) => {
+                  const isFirst = idx === 0;
+                  const isLastPreview =
+                    idx === previewWaitingTickets.length - 1;
                   return (
                     <View
                       key={item.ticket_id}
                       style={[
-                        styles.queueItemRow,
-                        isItemCalled ? styles.queueItemRowCalled : null,
+                        styles.queueCompactRow,
+                        !isLastPreview ? styles.queueCompactDivider : null,
                       ]}
                     >
                       <View
                         style={[
-                          styles.queueNumberBadge,
-                          isItemCalled ? styles.queueNumberBadgeCalled : null,
+                          styles.queueMiniNumBadge,
+                          isFirst ? styles.queueMiniNumBadgeNext : null,
                         ]}
                       >
                         <Text
                           style={[
-                            styles.queueNumberText,
-                            isItemCalled ? styles.queueNumberTextCalled : null,
+                            styles.queueMiniNumText,
+                            isFirst ? styles.queueMiniNumTextNext : null,
                           ]}
                         >
                           {item.number}
                         </Text>
                       </View>
 
-                      <View style={styles.queueItemInfo}>
-                        <View style={styles.nameWithBadgeRow}>
-                          <Text
-                            style={styles.queueCustomerName}
-                            numberOfLines={1}
-                          >
-                            {item.display_name}
-                          </Text>
-                          {item.source === 'walk_in' ? (
-                            <View style={styles.walkinBadge}>
-                              <Text style={styles.walkinBadgeText}>Walk-In</Text>
-                            </View>
-                          ) : null}
-                        </View>
-                        <Text style={styles.queueTimeText}>
-                          Diambil pukul {formatWibTimeOnly(item.created_at)}
+                      <View style={styles.queueCompactTexts}>
+                        <Text
+                          style={styles.queueCompactName}
+                          numberOfLines={1}
+                        >
+                          {item.display_name}
+                        </Text>
+                        <Text style={styles.queueCompactMeta} numberOfLines={1}>
+                          {formatWibTimeOnly(item.created_at)}
+                          {item.source === 'walk_in' ? ' · Walk-In' : ''}
                         </Text>
                       </View>
-
-                      <StatusPill
-                        status={isItemCalled ? 'called' : 'waiting'}
-                        size="sm"
-                      />
                     </View>
                   );
                 })}
               </View>
             )}
-          </Card>
 
-          {/* 6. TUTUP ANTREAN (TERPISAH DI BAWAH) */}
-          {isQueueOpen ? (
-            <Card style={styles.closeSessionCard}>
-              <View style={styles.closeSessionTexts}>
-                <Text style={styles.closeSessionTitle}>
-                  Akhiri Sesi Antrean Hari Ini
+            {waitingTickets.length > 0 ? (
+              <Pressable
+                onPress={() => setShowAllQueueModal(true)}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={`Lihat semua ${waitingTickets.length} antrean menunggu`}
+                style={({ pressed }) => [
+                  styles.seeAllBtn,
+                  pressed ? styles.pressedOpacity : null,
+                ]}
+              >
+                <Text style={styles.seeAllText}>
+                  Lihat semua ({waitingTickets.length})
                 </Text>
-                <Text style={styles.closeSessionSub}>
-                  Menutup antrean akan menghentikan pengambilan nomor baru dan
-                  mengakhiri sisa tiket yang belum selesai.
+                <Icon
+                  name="chevron-forward"
+                  size={14}
+                  color={theme.colors.glass.textSecondary}
+                />
+              </Pressable>
+            ) : null}
+          </GlassPanel>
+
+          {/* KANAN: GRID KACA 2x2 (WALK-IN, QR LOKET, SELESAI HARI INI, TUTUP/BUKA SESI) */}
+          <View style={styles.bentoRight}>
+            <View style={styles.bentoGridRow}>
+              <GlassPanel
+                blurTarget={backdropRef}
+                variant="cobalt"
+                intensity={36}
+                radius={20}
+                padding={12}
+                onPress={handleOpenWalkinModal}
+                disabled={!isQueueOpen || isMutating}
+                accessibilityLabel="Tambah pelanggan walk-in tanpa aplikasi"
+                style={styles.bentoTileWrap}
+                contentStyle={styles.bentoTileContent}
+              >
+                <View style={styles.tileIconBubbleCobalt}>
+                  <Icon
+                    name="person-add-outline"
+                    size={20}
+                    color={theme.colors.glass.textPrimary}
+                  />
+                </View>
+                <Text style={styles.bentoTileLabel} numberOfLines={1}>
+                  Walk-In
                 </Text>
-              </View>
-              <Button
-                label="Tutup antrean"
-                variant="dangerOutline"
-                iconLeft="stop-circle-outline"
-                onPress={handleConfirmCloseQueue}
-                loading={closeQueueMutation.isPending}
-                disabled={isMutating}
-                accessibilityLabel="Tutup antrean usaha hari ini"
-              />
-            </Card>
-          ) : null}
-        </FadeInView>
+              </GlassPanel>
+
+              <GlassPanel
+                blurTarget={backdropRef}
+                variant="default"
+                intensity={36}
+                radius={20}
+                padding={12}
+                onPress={() => setShowQrModal(true)}
+                accessibilityLabel="Tampilkan QR Code loket antrean"
+                style={styles.bentoTileWrap}
+                contentStyle={styles.bentoTileContent}
+              >
+                <View style={styles.tileIconBubble}>
+                  <Icon
+                    name="qr-code-outline"
+                    size={20}
+                    color={theme.colors.glass.textPrimary}
+                  />
+                </View>
+                <Text style={styles.bentoTileLabel} numberOfLines={1}>
+                  QR Loket
+                </Text>
+              </GlassPanel>
+            </View>
+
+            <View style={styles.bentoGridRow}>
+              <GlassPanel
+                blurTarget={backdropRef}
+                variant="default"
+                intensity={36}
+                radius={20}
+                padding={12}
+                onPress={() => router.push('/(pemilik)/ringkasan')}
+                accessibilityLabel={`${doneTodayCount} layanan selesai hari ini. Buka Ringkasan Harian`}
+                style={styles.bentoTileWrap}
+                contentStyle={styles.bentoTileContent}
+              >
+                <Text
+                  style={styles.bentoStatValue}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {doneTodayCount}
+                </Text>
+                <Text style={styles.bentoStatLabel} numberOfLines={1}>
+                  Selesai
+                </Text>
+              </GlassPanel>
+
+              {isQueueOpen ? (
+                <GlassPanel
+                  blurTarget={backdropRef}
+                  variant="danger"
+                  intensity={36}
+                  radius={20}
+                  padding={12}
+                  onPress={handleConfirmCloseQueue}
+                  disabled={isMutating}
+                  accessibilityLabel="Tutup antrean usaha hari ini"
+                  style={styles.bentoTileWrap}
+                  contentStyle={styles.bentoTileContent}
+                >
+                  <View style={styles.tileIconBubbleDanger}>
+                    {closeQueueMutation.isPending ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={theme.colors.glass.statusDangerAccent}
+                      />
+                    ) : (
+                      <Icon
+                        name="stop-circle-outline"
+                        size={20}
+                        color={theme.colors.glass.statusDangerAccent}
+                      />
+                    )}
+                  </View>
+                  <Text style={styles.bentoTileDangerLabel} numberOfLines={1}>
+                    Tutup Sesi
+                  </Text>
+                </GlassPanel>
+              ) : (
+                <GlassPanel
+                  blurTarget={backdropRef}
+                  variant="cobalt"
+                  intensity={36}
+                  radius={20}
+                  padding={12}
+                  onPress={() => {
+                    void handleOpenQueue();
+                  }}
+                  disabled={isMutating}
+                  accessibilityLabel="Buka sesi antrean hari ini"
+                  style={styles.bentoTileWrap}
+                  contentStyle={styles.bentoTileContent}
+                >
+                  <View style={styles.tileIconBubbleCobalt}>
+                    {openQueueMutation.isPending ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={theme.colors.glass.textPrimary}
+                      />
+                    ) : (
+                      <Icon
+                        name="play-circle-outline"
+                        size={20}
+                        color={theme.colors.glass.textPrimary}
+                      />
+                    )}
+                  </View>
+                  <Text style={styles.bentoTileLabel} numberOfLines={1}>
+                    Buka Sesi
+                  </Text>
+                </GlassPanel>
+              )}
+            </View>
+          </View>
+        </View>
       </ScrollView>
+
+      {/* SNACKBAR MENGAMBANG DI ATAS NAVIGASI KACA */}
+      {snackbarMessage ? (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.snackbarFloating,
+            {
+              bottom:
+                Math.max(insets.bottom, theme.spacing.md) +
+                GLASS_TAB_BAR_HEIGHT +
+                theme.spacing.md,
+            },
+          ]}
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+        >
+          <View
+            style={[
+              styles.snackbarPill,
+              reduceTransparency ? styles.snackbarPillSolid : null,
+            ]}
+          >
+            <Icon
+              name="information-circle-outline"
+              size={18}
+              color={theme.colors.glass.textPrimary}
+            />
+            <Text style={styles.snackbarText} numberOfLines={2}>
+              {snackbarMessage}
+            </Text>
+            <Pressable
+              onPress={() => setSnackbarMessage(null)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Tutup pesan"
+              style={styles.snackbarClose}
+            >
+              <Icon
+                name="close"
+                size={18}
+                color={theme.colors.glass.textPrimary}
+              />
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
 
       <BusinessQrModal
         visible={showQrModal}
@@ -951,11 +1394,11 @@ export default function KelolaAntreanDashboardScreen() {
         address={business.address}
       />
 
-      {/* MODAL TAMBAH PELANGGAN WALK-IN */}
+      {/* LEMBAR KACA GELAP: TAMBAH PELANGGAN WALK-IN */}
       <Modal
         visible={showWalkinModal}
         transparent
-        animationType="fade"
+        animationType={reduceMotion ? 'none' : 'fade'}
         onRequestClose={() => {
           if (!takeWalkinMutation.isPending) {
             setShowWalkinModal(false);
@@ -963,69 +1406,274 @@ export default function KelolaAntreanDashboardScreen() {
         }}
       >
         <KeyboardAvoidingView
-          style={styles.modalBackdrop}
+          style={styles.sheetBackdrop}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <Card style={styles.modalCard}>
-            <View style={styles.modalIconWrap}>
-              <Icon
-                name="person-add-outline"
-                size={24}
-                color={theme.colors.primary}
-              />
+          <Pressable
+            style={styles.sheetDismissArea}
+            onPress={() => {
+              if (!takeWalkinMutation.isPending) {
+                setShowWalkinModal(false);
+              }
+            }}
+            accessibilityLabel="Tutup lembar walk-in"
+          />
+          <View
+            style={[
+              styles.glassSheet,
+              reduceTransparency ? styles.glassSheetSolid : null,
+              {
+                paddingBottom: Math.max(insets.bottom, theme.spacing.lg),
+              },
+            ]}
+          >
+            <View style={styles.sheetHandle} />
+
+            <View style={styles.sheetHeaderRow}>
+              <View style={styles.sheetTitleWrap}>
+                <Text style={styles.sheetTitleMix} accessibilityRole="header">
+                  Tambah tamu{' '}
+                  <Text style={styles.sheetTitleSerif}>Walk-In</Text>
+                </Text>
+                <Text style={styles.sheetDescription}>
+                  Catat tamu tanpa aplikasi ke urutan resmi antrean hari ini.
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => {
+                  if (!takeWalkinMutation.isPending) {
+                    setShowWalkinModal(false);
+                  }
+                }}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Tutup"
+                style={styles.sheetCloseBtn}
+              >
+                <Icon
+                  name="close"
+                  size={20}
+                  color={theme.colors.glass.textPrimary}
+                />
+              </Pressable>
             </View>
 
-            <Text style={styles.modalTitle} accessibilityRole="header">
-              Tambah Pelanggan Walk-In
-            </Text>
-            <Text style={styles.modalDescription}>
-              Catat tamu yang datang langsung tanpa aplikasi ke dalam urutan
-              antrean resmi hari ini.
-            </Text>
-
             {walkinError ? (
-              <Banner
-                tone="danger"
-                message={walkinError}
-                style={styles.modalErrorBanner}
-              />
+              <View style={styles.sheetErrorBox} accessibilityLiveRegion="polite">
+                <Icon
+                  name="alert-circle"
+                  size={16}
+                  color={theme.colors.glass.statusDangerAccent}
+                />
+                <Text style={styles.sheetErrorText}>{walkinError}</Text>
+              </View>
             ) : null}
 
-            <Input
-              label="Nama Tamu"
-              iconLeft="person-outline"
-              value={guestNameInput}
-              onChangeText={setGuestNameInput}
-              placeholder="Contoh: Ibu Sari"
-              maxLength={50}
-              autoCapitalize="words"
-              editable={!takeWalkinMutation.isPending}
-              accessibilityLabel="Nama tamu walk-in"
-              containerStyle={styles.modalInputWrap}
-            />
+            <View style={styles.darkFieldGroup}>
+              <Text style={styles.darkFieldLabel}>Nama Tamu</Text>
+              <View
+                style={[
+                  styles.darkFieldShell,
+                  walkinInputFocused ? styles.darkFieldShellFocused : null,
+                  walkinError ? styles.darkFieldShellError : null,
+                ]}
+              >
+                <Icon
+                  name="person-outline"
+                  size={18}
+                  color={
+                    walkinInputFocused
+                      ? theme.colors.glass.textPrimary
+                      : theme.colors.glass.textMuted
+                  }
+                />
+                <TextInput
+                  value={guestNameInput}
+                  onChangeText={setGuestNameInput}
+                  onFocus={() => setWalkinInputFocused(true)}
+                  onBlur={() => setWalkinInputFocused(false)}
+                  placeholder="Contoh: Ibu Sari"
+                  placeholderTextColor={theme.colors.glass.textMuted}
+                  selectionColor={theme.colors.accent}
+                  cursorColor={theme.colors.glass.textPrimary}
+                  maxLength={50}
+                  autoCapitalize="words"
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    void handleSubmitWalkin();
+                  }}
+                  editable={!takeWalkinMutation.isPending}
+                  accessibilityLabel="Nama tamu walk-in"
+                  style={styles.darkTextInput}
+                />
+              </View>
+            </View>
 
-            <View style={styles.modalButtons}>
-              <Button
-                label="Ambil Nomor Walk-In"
-                variant="primary"
-                iconLeft="ticket-outline"
+            <View style={styles.sheetActions}>
+              <Pressable
                 onPress={() => {
                   void handleSubmitWalkin();
                 }}
-                loading={takeWalkinMutation.isPending}
                 disabled={takeWalkinMutation.isPending || !isOnline}
+                accessibilityRole="button"
                 accessibilityLabel="Simpan dan buat nomor antrean walk-in"
-              />
-              <Button
-                label="Batal"
-                variant="ghost"
+                accessibilityState={{
+                  disabled: takeWalkinMutation.isPending || !isOnline,
+                  busy: takeWalkinMutation.isPending,
+                }}
+                style={({ pressed }) => [
+                  styles.heroCtaPill,
+                  pressed ? styles.heroCtaPressed : null,
+                  takeWalkinMutation.isPending || !isOnline
+                    ? styles.disabledOpacity
+                    : null,
+                ]}
+              >
+                {takeWalkinMutation.isPending ? (
+                  <ActivityIndicator color={theme.colors.glass.ctaText} />
+                ) : (
+                  <>
+                    <Icon
+                      name="ticket-outline"
+                      size={18}
+                      color={theme.colors.glass.ctaText}
+                    />
+                    <Text style={styles.heroCtaText}>Ambil Nomor Walk-In</Text>
+                  </>
+                )}
+              </Pressable>
+
+              <Pressable
                 onPress={() => setShowWalkinModal(false)}
                 disabled={takeWalkinMutation.isPending}
+                accessibilityRole="button"
                 accessibilityLabel="Batal tambah pelanggan walk-in"
-              />
+                style={({ pressed }) => [
+                  styles.sheetCancelBtn,
+                  pressed ? styles.pressedOpacity : null,
+                ]}
+              >
+                <Text style={styles.sheetCancelText}>Batal</Text>
+              </Pressable>
             </View>
-          </Card>
+          </View>
         </KeyboardAvoidingView>
+      </Modal>
+
+      {/* LEMBAR KACA GELAP: SEMUA ANTREAN MENUNGGU */}
+      <Modal
+        visible={showAllQueueModal}
+        transparent
+        animationType={reduceMotion ? 'none' : 'fade'}
+        onRequestClose={() => setShowAllQueueModal(false)}
+      >
+        <View style={styles.sheetBackdrop}>
+          <Pressable
+            style={styles.sheetDismissArea}
+            onPress={() => setShowAllQueueModal(false)}
+            accessibilityLabel="Tutup daftar lengkap antrean"
+          />
+          <View
+            style={[
+              styles.glassSheet,
+              styles.fullQueueSheet,
+              reduceTransparency ? styles.glassSheetSolid : null,
+              {
+                paddingBottom: Math.max(insets.bottom, theme.spacing.lg),
+              },
+            ]}
+          >
+            <View style={styles.sheetHandle} />
+
+            <View style={styles.sheetHeaderRow}>
+              <View style={styles.sheetTitleWrap}>
+                <Text style={styles.sheetTitleMix} accessibilityRole="header">
+                  Antrean{' '}
+                  <Text style={styles.sheetTitleSerif}>Menunggu</Text>
+                </Text>
+                <Text style={styles.sheetDescription}>
+                  {waitingTickets.length} pelanggan dalam urutan tunggu hari
+                  ini.
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setShowAllQueueModal(false)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Tutup daftar antrean"
+                style={styles.sheetCloseBtn}
+              >
+                <Icon
+                  name="close"
+                  size={20}
+                  color={theme.colors.glass.textPrimary}
+                />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              style={styles.fullQueueScroll}
+              contentContainerStyle={styles.fullQueueList}
+              showsVerticalScrollIndicator={false}
+            >
+              {waitingTickets.map((item, idx) => {
+                const isFirst = idx === 0;
+                const isLast = idx === waitingTickets.length - 1;
+                return (
+                  <View
+                    key={item.ticket_id}
+                    style={[
+                      styles.fullQueueRow,
+                      !isLast ? styles.queueCompactDivider : null,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.fullQueueNumBadge,
+                        isFirst ? styles.queueMiniNumBadgeNext : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.fullQueueNumText,
+                          isFirst ? styles.queueMiniNumTextNext : null,
+                        ]}
+                      >
+                        {item.number}
+                      </Text>
+                    </View>
+
+                    <View style={styles.fullQueueInfo}>
+                      <View style={styles.fullQueueNameRow}>
+                        <Text
+                          style={styles.fullQueueName}
+                          numberOfLines={1}
+                        >
+                          {item.display_name}
+                        </Text>
+                        {isFirst ? (
+                          <View style={styles.nextGlassTag}>
+                            <Text style={styles.nextGlassTagText}>
+                              Berikutnya
+                            </Text>
+                          </View>
+                        ) : null}
+                        {item.source === 'walk_in' ? (
+                          <View style={styles.walkinGlassPill}>
+                            <Text style={styles.walkinGlassText}>Walk-In</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <Text style={styles.fullQueueTime}>
+                        Diambil pukul {formatWibTimeOnly(item.created_at)} WIB
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
       </Modal>
     </View>
   );
@@ -1034,362 +1682,874 @@ export default function KelolaAntreanDashboardScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: theme.colors.canvas,
+    backgroundColor: theme.colors.glass.backdropDeep,
   },
   flex: {
     flex: 1,
   },
-  scrollContent: {
-    paddingBottom: theme.spacing.xxl,
+  pressedOpacity: {
+    opacity: 0.8,
   },
-  skeletonStack: {
+  disabledOpacity: {
+    opacity: 0.45,
+  },
+
+  /* ---- SKELETON GELAP SELARAS ---- */
+  skeletonWrap: {
+    flex: 1,
+    paddingHorizontal: theme.spacing.screen,
     gap: theme.spacing.lg,
   },
-  skeletonCard: {
-    gap: theme.spacing.md,
-  },
-  headerDark: {
-    backgroundColor: theme.colors.ink,
-    borderBottomLeftRadius: theme.radii.sheet,
-    borderBottomRightRadius: theme.radii.sheet,
-    paddingHorizontal: theme.spacing.screen,
-    paddingBottom: theme.spacing.xl + HERO_OVERLAP,
-  },
-  headerTopRow: {
+  skeletonHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.md,
   },
-  headerTexts: {
+  skeletonCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.surface,
+  },
+  skeletonHeaderTexts: {
     flex: 1,
-    gap: 2,
+    gap: 8,
   },
-  businessName: {
-    ...theme.typography.subtitle,
+  skeletonBar: {
+    height: 14,
+    borderRadius: theme.radii.sm,
+    backgroundColor: theme.colors.glass.surfaceElevated,
+  },
+  skeletonBarSm: {
+    width: '45%',
+    height: 11,
+  },
+  skeletonBarMd: {
+    width: '55%',
+    height: 16,
+  },
+  skeletonBarLg: {
+    width: '72%',
+    height: 22,
+  },
+  skeletonHero: {
+    alignItems: 'center',
+    gap: theme.spacing.lg,
+  },
+  skeletonHeroNum: {
+    width: 110,
+    height: 70,
+    borderRadius: theme.radii.tile,
+    backgroundColor: theme.colors.glass.surfaceElevated,
+  },
+  skeletonHeroBtn: {
+    width: '100%',
+    height: 52,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.surfaceElevated,
+  },
+  skeletonQueueList: {
+    gap: theme.spacing.md,
+  },
+  skeletonRow: {
+    width: '100%',
+    height: 36,
+    borderRadius: theme.radii.sm,
+    backgroundColor: theme.colors.glass.surface,
+  },
+  skeletonTile: {
+    flex: 1,
+    minHeight: 88,
+    borderRadius: 20,
+    backgroundColor: theme.colors.glass.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.border,
+  },
+
+  /* ---- ERROR SCREEN ---- */
+  errorScreenWrap: {
+    flex: 1,
+    paddingHorizontal: theme.spacing.screen,
+    justifyContent: 'center',
+    gap: theme.spacing.lg,
+  },
+  errorCardBody: {
+    alignItems: 'center',
+    gap: theme.spacing.md,
+  },
+  errorIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.statusDangerBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusDangerBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorTitle: {
+    fontFamily: theme.fonts.sansBold,
     fontSize: 19,
-    fontWeight: '700',
-    color: theme.colors.onInk,
+    lineHeight: 26,
+    color: theme.colors.glass.textPrimary,
+    textAlign: 'center',
   },
-  categoryAddress: {
-    ...theme.typography.caption,
-    color: theme.colors.onInkSecondary,
+  errorDesc: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.glass.textSecondary,
+    textAlign: 'center',
   },
-  headerUtilsRow: {
+
+  /* ---- SCROLL CONTAINER ---- */
+  scrollContent: {
+    paddingHorizontal: theme.spacing.screen,
+    gap: theme.spacing.lg,
+  },
+
+  /* ---- 1. HEADER EDITORIAL ---- */
+  headerRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing.sm,
-    marginTop: theme.spacing.md,
+    alignItems: 'center',
+    gap: theme.spacing.md,
   },
-  headerUtilBtn: {
+  avatarGlass: {
+    width: 48,
+    height: 48,
+  },
+  avatarContent: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerCenter: {
+    flex: 1,
+    gap: 1,
+  },
+  greetingLabel: {
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.glass.textSecondary,
+  },
+  businessNameSerif: {
+    fontFamily: theme.fonts.serifItalic,
+    fontSize: 28,
+    lineHeight: 33,
+    color: theme.colors.glass.textPrimary,
+  },
+  statusSubRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 36,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs + 2,
-    borderRadius: theme.radii.pill,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
+    marginTop: 2,
   },
-  headerUtilBtnActive: {
-    backgroundColor: theme.colors.accent,
-    borderColor: theme.colors.accent,
-  },
-  headerUtilBtnPressed: {
-    opacity: 0.78,
-  },
-  headerUtilText: {
-    ...theme.typography.captionStrong,
-    color: theme.colors.onInk,
-  },
-  bodyContent: {
-    paddingHorizontal: theme.spacing.screen,
-    gap: theme.spacing.lg,
-  },
-  heroCard: {
-    marginTop: -HERO_OVERLAP,
-    alignItems: 'center',
-    paddingVertical: theme.spacing.xl,
-  },
-  heroLabel: {
-    ...theme.typography.label,
-    color: theme.colors.slateText,
-    marginBottom: theme.spacing.xs,
-  },
-  heroNumber: {
-    ...theme.typography.displayHero,
-    color: theme.colors.primary,
-  },
-  heroActionBtn: {
-    marginTop: theme.spacing.lg,
-  },
-  tilesRow: {
-    flexDirection: 'row',
-    gap: theme.spacing.md,
-  },
-  calledCard: {
-    borderWidth: 2,
-    gap: theme.spacing.md,
-  },
-  calledCardActive: {
-    borderColor: theme.colors.status.called.text,
-  },
-  calledCardExpired: {
-    borderColor: theme.colors.status.cancelled.text,
-  },
-  calledHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: theme.spacing.sm,
-  },
-  calledLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.xs + 2,
-  },
-  calledSectionLabel: {
-    ...theme.typography.subtitle,
-    fontSize: 16,
-  },
-  calledTextActive: {
-    color: theme.colors.statusInk.called,
-  },
-  calledTextExpired: {
-    color: theme.colors.statusInk.cancelled,
-  },
-  timerBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs,
+  statusDot: {
+    width: 7,
+    height: 7,
     borderRadius: theme.radii.pill,
   },
-  timerBadgeActive: {
-    backgroundColor: theme.colors.status.called.background,
+  statusDotOpen: {
+    backgroundColor: theme.colors.glass.statusOpenDot,
   },
-  timerBadgeExpired: {
-    backgroundColor: theme.colors.status.cancelled.background,
+  statusDotClosed: {
+    backgroundColor: theme.colors.muted,
   },
-  timerBadgeText: {
-    ...theme.typography.captionStrong,
-    fontVariant: ['tabular-nums'],
+  statusSubText: {
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.glass.textSecondary,
+    flex: 1,
   },
-  timerBadgeTextActive: {
-    color: theme.colors.statusInk.called,
+  ttsButtonGlass: {
+    width: 48,
+    height: 48,
   },
-  timerBadgeTextExpired: {
-    color: theme.colors.statusInk.cancelled,
-  },
-  calledMainRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.md,
-    backgroundColor: theme.colors.canvas,
-    padding: theme.spacing.md,
-    borderRadius: theme.radii.tile,
-  },
-  calledNumberCircle: {
-    minWidth: 56,
-    height: 56,
-    borderRadius: theme.radii.tile,
+  ttsButtonContent: {
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: theme.spacing.md,
   },
-  calledNumberCircleActive: {
-    backgroundColor: theme.colors.status.called.background,
+
+  /* ---- 2. KARTU HERO KACA ---- */
+  heroCardInner: {
+    gap: theme.spacing.md,
   },
-  calledNumberCircleExpired: {
-    backgroundColor: theme.colors.status.cancelled.background,
-  },
-  calledNumber: {
-    ...theme.typography.title,
-    fontSize: 26,
-    fontVariant: ['tabular-nums'],
-  },
-  calledCustomerBlock: {
-    flex: 1,
-    gap: 2,
-  },
-  calledCustomerName: {
-    ...theme.typography.subtitle,
-    fontSize: 17,
-  },
-  calledSubtext: {
-    ...theme.typography.caption,
-  },
-  actionButtonsStack: {
-    gap: theme.spacing.sm,
-    marginTop: theme.spacing.xs,
-  },
-  queueHeaderRow: {
+  heroTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.md,
-  },
-  queueHeaderRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: theme.spacing.sm,
   },
-  sectionTitle: {
-    ...theme.typography.subtitle,
+  heroTitleMix: {
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 15,
+    lineHeight: 22,
+    color: theme.colors.glass.textSecondary,
+    flex: 1,
   },
-  queueCountChip: {
-    backgroundColor: theme.colors.primarySoft,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs,
-    borderRadius: theme.radii.pill,
+  heroTitleSerifItalic: {
+    fontFamily: theme.fonts.serifItalic,
+    fontSize: 21,
+    color: theme.colors.glass.textPrimary,
   },
-  queueCountText: {
-    ...theme.typography.captionStrong,
-    color: theme.colors.primary,
-  },
-  walkinAddChip: {
+  timerGlassPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    minHeight: 36,
-    backgroundColor: theme.colors.primary,
+    gap: 5,
     paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs,
+    paddingVertical: 5,
     borderRadius: theme.radii.pill,
+    borderWidth: 1,
   },
-  walkinAddChipPressed: {
-    opacity: 0.85,
+  timerGlassPillActive: {
+    backgroundColor: theme.colors.glass.statusOpenBg,
+    borderColor: theme.colors.glass.statusOpenBorder,
   },
-  walkinAddChipDisabled: {
-    opacity: 0.5,
+  timerGlassPillExpired: {
+    backgroundColor: theme.colors.glass.statusDangerBg,
+    borderColor: theme.colors.glass.statusDangerBorder,
   },
-  walkinAddText: {
-    ...theme.typography.captionStrong,
-    color: theme.colors.white,
+  timerGlassText: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.glass.textPrimary,
+    fontVariant: ['tabular-nums'],
   },
-  nameWithBadgeRow: {
+  timerGlassTextExpired: {
+    color: theme.colors.glass.statusDangerText,
+  },
+  metaGlassPill: {
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: 5,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.statusNeutralBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusNeutralBorder,
+  },
+  metaGlassText: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.glass.textSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  heroCenterBlock: {
+    alignItems: 'center',
+    paddingVertical: theme.spacing.xs,
+    gap: theme.spacing.xs,
+  },
+  heroNumberActive: {
+    fontFamily: theme.fonts.sansExtraBold,
+    fontSize: 74,
+    lineHeight: 82,
+    letterSpacing: -2,
+    color: theme.colors.glass.textPrimary,
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+  },
+  heroNumberExpired: {
+    color: theme.colors.glass.statusDangerText,
+  },
+  heroNumberMuted: {
+    fontFamily: theme.fonts.sansExtraBold,
+    fontSize: 58,
+    lineHeight: 66,
+    color: theme.colors.glass.textMuted,
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+  },
+  heroCustomerRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     flexWrap: 'wrap',
-    gap: theme.spacing.xs + 2,
+    gap: theme.spacing.sm,
   },
-  walkinBadge: {
-    backgroundColor: theme.colors.primarySoft,
+  heroCustomerName: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 17,
+    lineHeight: 22,
+    color: theme.colors.glass.textPrimary,
+    textAlign: 'center',
+  },
+  heroSubMeta: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.glass.textSecondary,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  heroSubMetaExpired: {
+    fontFamily: theme.fonts.sansSemiBold,
+    color: theme.colors.glass.statusDangerText,
+  },
+  heroSubtitleCentered: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.glass.textSecondary,
+    textAlign: 'center',
+    maxWidth: 270,
+  },
+  walkinGlassPill: {
+    backgroundColor: theme.colors.glass.statusCobaltBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusCobaltBorder,
     paddingHorizontal: theme.spacing.sm,
     paddingVertical: 2,
     borderRadius: theme.radii.pill,
   },
-  walkinBadgeText: {
-    ...theme.typography.captionStrong,
+  walkinGlassText: {
+    fontFamily: theme.fonts.sansSemiBold,
     fontSize: 11,
-    color: theme.colors.primary,
+    lineHeight: 15,
+    color: theme.colors.glass.textPrimary,
   },
-  queueList: {
+
+  /* ---- CTA PIL PUTIH UTAMA ---- */
+  heroCtaPill: {
+    minHeight: 54,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.ctaSurface,
+    paddingHorizontal: theme.spacing.xl,
+    paddingVertical: theme.spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    ...theme.shadows.soft,
+  },
+  heroCtaPressed: {
+    opacity: 0.9,
+  },
+  heroCtaText: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: theme.colors.glass.ctaText,
+  },
+
+  /* ---- AKSI SEKUNDER DI HERO ---- */
+  heroSecondaryWrap: {
+    gap: theme.spacing.md,
+  },
+  glassDividerLine: {
+    height: 1,
+    backgroundColor: theme.colors.glass.divider,
+  },
+  heroSecondaryRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: theme.spacing.sm + 2,
+  },
+  secondaryGlassBtn: {
+    flex: 1,
+    minHeight: theme.sizes.touchMin,
+    borderRadius: theme.radii.pill,
+    borderWidth: 1,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  recallGlassBtn: {
+    backgroundColor: theme.colors.glass.statusCobaltBg,
+    borderColor: theme.colors.glass.statusCobaltBorder,
+  },
+  secondaryGlassBtnText: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.glass.textPrimary,
+    flexShrink: 1,
+  },
+  noShowGlassBtn: {
+    backgroundColor: theme.colors.glass.statusDangerBg,
+    borderColor: theme.colors.glass.statusDangerBorder,
+  },
+  noShowGlassBtnText: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.glass.statusDangerText,
+    flexShrink: 1,
+  },
+
+  /* ---- 3. BENTO SPLIT ROW ---- */
+  bentoRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: theme.spacing.md,
+  },
+  bentoLeft: {
+    flex: 1.15,
+  },
+  queueCardContent: {
+    flex: 1,
+    justifyContent: 'space-between',
     gap: theme.spacing.sm,
   },
-  queueItemRow: {
+  queueCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.xs,
+  },
+  queueCardTitle: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 14,
+    lineHeight: 19,
+    color: theme.colors.glass.textPrimary,
+  },
+  queueCountGlassPill: {
+    minWidth: 24,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.statusCobaltBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusCobaltBorder,
+    alignItems: 'center',
+  },
+  queueCountGlassText: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 11,
+    lineHeight: 15,
+    color: theme.colors.glass.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  queueEmptyCompact: {
+    flex: 1,
+    minHeight: 120,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: theme.spacing.md,
+  },
+  queueEmptyTitle: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.glass.textPrimary,
+    textAlign: 'center',
+  },
+  queueEmptyHint: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 11,
+    lineHeight: 16,
+    color: theme.colors.glass.textMuted,
+    textAlign: 'center',
+  },
+  queuePreviewList: {
+    flex: 1,
+  },
+  queueCompactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+    paddingVertical: 7,
+  },
+  queueCompactDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.glass.divider,
+  },
+  queueMiniNumBadge: {
+    minWidth: 30,
+    height: 28,
+    paddingHorizontal: 6,
+    borderRadius: theme.radii.sm,
+    backgroundColor: theme.colors.glass.surfaceMuted,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  queueMiniNumBadgeNext: {
+    backgroundColor: theme.colors.glass.ctaSurface,
+    borderColor: theme.colors.glass.ctaSurface,
+  },
+  queueMiniNumText: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.glass.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  queueMiniNumTextNext: {
+    color: theme.colors.glass.ctaText,
+  },
+  queueCompactTexts: {
+    flex: 1,
+    gap: 1,
+  },
+  queueCompactName: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 13,
+    lineHeight: 17,
+    color: theme.colors.glass.textPrimary,
+  },
+  queueCompactMeta: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 11,
+    lineHeight: 14,
+    color: theme.colors.glass.textMuted,
+    fontVariant: ['tabular-nums'],
+  },
+  seeAllBtn: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: theme.spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.glass.divider,
+  },
+  seeAllText: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.glass.textSecondary,
+  },
+
+  /* ---- GRID AKSI KACA 2x2 ---- */
+  bentoRight: {
+    flex: 0.95,
+    gap: 10,
+    justifyContent: 'space-between',
+  },
+  bentoGridRow: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 10,
+  },
+  bentoTileWrap: {
+    flex: 1,
+    minHeight: 88,
+  },
+  bentoTileContent: {
+    flex: 1,
+    minHeight: 88,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  tileIconBubble: {
+    width: 38,
+    height: 38,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileIconBubbleCobalt: {
+    width: 38,
+    height: 38,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.statusCobaltBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusCobaltBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileIconBubbleDanger: {
+    width: 38,
+    height: 38,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.statusDangerBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusDangerBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bentoTileLabel: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.glass.textPrimary,
+    textAlign: 'center',
+  },
+  bentoTileDangerLabel: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.glass.statusDangerText,
+    textAlign: 'center',
+  },
+  bentoStatValue: {
+    fontFamily: theme.fonts.sansExtraBold,
+    fontSize: 28,
+    lineHeight: 32,
+    color: theme.colors.glass.textPrimary,
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+  },
+  bentoStatLabel: {
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.glass.textSecondary,
+    textAlign: 'center',
+  },
+
+  /* ---- SNACKBAR MENGAMBANG ---- */
+  snackbarFloating: {
+    position: 'absolute',
+    left: theme.spacing.screen,
+    right: theme.spacing.screen,
+  },
+  snackbarPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm + 2,
+    backgroundColor: theme.colors.glass.tabBarSurface,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.borderHighlight,
+    borderRadius: theme.radii.button,
+    paddingLeft: theme.spacing.lg,
+    paddingRight: theme.spacing.sm,
+    paddingVertical: theme.spacing.sm + 2,
+    ...theme.shadows.raised,
+  },
+  snackbarPillSolid: {
+    backgroundColor: theme.colors.glass.surfaceSolid,
+  },
+  snackbarText: {
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.glass.textPrimary,
+    flex: 1,
+  },
+  snackbarClose: {
+    width: 36,
+    height: 36,
+    borderRadius: theme.radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  /* ---- LEMBAR BAWAH KACA GELAP (WALK-IN & DAFTAR LENGKAP) ---- */
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: theme.colors.overlay,
+    justifyContent: 'flex-end',
+  },
+  sheetDismissArea: {
+    flex: 1,
+  },
+  glassSheet: {
+    backgroundColor: theme.colors.glass.tabBarSurface,
+    borderTopLeftRadius: theme.radii.sheet,
+    borderTopRightRadius: theme.radii.sheet,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: theme.colors.glass.borderHighlight,
+    paddingHorizontal: theme.spacing.screen,
+    paddingTop: theme.spacing.md,
+    ...theme.shadows.raised,
+  },
+  glassSheetSolid: {
+    backgroundColor: theme.colors.glass.surfaceSolid,
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 38,
+    height: 4,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.borderHighlight,
+    marginBottom: theme.spacing.lg,
+  },
+  sheetHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: theme.spacing.md,
+    marginBottom: theme.spacing.md,
+  },
+  sheetTitleWrap: {
+    flex: 1,
+    gap: 3,
+  },
+  sheetTitleMix: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 20,
+    lineHeight: 26,
+    color: theme.colors.glass.textPrimary,
+  },
+  sheetTitleSerif: {
+    fontFamily: theme.fonts.serifItalic,
+    fontSize: 25,
+    color: theme.colors.glass.textPrimary,
+  },
+  sheetDescription: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.glass.textSecondary,
+  },
+  sheetCloseBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.glass.statusDangerBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusDangerBorder,
+    borderRadius: theme.radii.input,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm + 2,
+    marginBottom: theme.spacing.md,
+  },
+  sheetErrorText: {
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.glass.statusDangerText,
+    flex: 1,
+  },
+  darkFieldGroup: {
+    gap: 6,
+    marginBottom: theme.spacing.lg,
+  },
+  darkFieldLabel: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.glass.textPrimary,
+  },
+  darkFieldShell: {
+    minHeight: theme.sizes.inputHeight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm + 2,
+    backgroundColor: theme.colors.glass.surfaceMuted,
+    borderRadius: theme.radii.input,
+    borderWidth: 1.5,
+    borderColor: theme.colors.glass.border,
+    paddingHorizontal: theme.spacing.md + 2,
+  },
+  darkFieldShellFocused: {
+    borderColor: theme.colors.glass.borderHighlight,
+    backgroundColor: theme.colors.glass.surfaceElevated,
+  },
+  darkFieldShellError: {
+    borderColor: theme.colors.glass.statusDangerAccent,
+  },
+  darkTextInput: {
+    flex: 1,
+    minHeight: theme.sizes.inputHeight - 4,
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: theme.colors.glass.textPrimary,
+    paddingVertical: 0,
+  },
+  sheetActions: {
+    gap: theme.spacing.sm,
+  },
+  sheetCancelBtn: {
+    minHeight: theme.sizes.touchMin,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: theme.radii.pill,
+  },
+  sheetCancelText: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.glass.textSecondary,
+  },
+
+  /* ---- LEMBAR DAFTAR LENGKAP ---- */
+  fullQueueSheet: {
+    maxHeight: '76%',
+  },
+  fullQueueScroll: {
+    flexGrow: 0,
+  },
+  fullQueueList: {
+    paddingBottom: theme.spacing.md,
+  },
+  fullQueueRow: {
+    minHeight: 58,
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.md,
-    padding: theme.spacing.md,
-    borderRadius: theme.radii.tile,
-    backgroundColor: theme.colors.canvas,
+    paddingVertical: theme.spacing.md,
   },
-  queueItemRowCalled: {
-    backgroundColor: theme.colors.status.called.background,
+  fullQueueNumBadge: {
+    minWidth: 42,
+    height: 36,
+    paddingHorizontal: theme.spacing.sm,
+    borderRadius: theme.radii.sm + 4,
+    backgroundColor: theme.colors.glass.surfaceMuted,
     borderWidth: 1,
-    borderColor: theme.colors.status.called.text,
-  },
-  queueNumberBadge: {
-    minWidth: 44,
-    height: 44,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.primarySoft,
+    borderColor: theme.colors.glass.border,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: theme.spacing.sm,
   },
-  queueNumberBadgeCalled: {
-    backgroundColor: theme.colors.status.called.text,
-  },
-  queueNumberText: {
-    ...theme.typography.bodyLgStrong,
-    color: theme.colors.primary,
+  fullQueueNumText: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: theme.colors.glass.textPrimary,
     fontVariant: ['tabular-nums'],
   },
-  queueNumberTextCalled: {
-    color: theme.colors.white,
-  },
-  queueItemInfo: {
+  fullQueueInfo: {
     flex: 1,
     gap: 2,
   },
-  queueCustomerName: {
-    ...theme.typography.bodyLgStrong,
-  },
-  queueTimeText: {
-    ...theme.typography.caption,
-  },
-  closeSessionCard: {
-    gap: theme.spacing.md,
-    borderWidth: 1,
-    borderColor: theme.colors.dangerBorderSoft,
-  },
-  closeSessionTexts: {
-    gap: 4,
-  },
-  closeSessionTitle: {
-    ...theme.typography.subtitle,
-    fontSize: 16,
-    color: theme.colors.statusInk.cancelled,
-  },
-  closeSessionSub: {
-    ...theme.typography.caption,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: theme.colors.overlay,
-    justifyContent: 'center',
+  fullQueueNameRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    padding: theme.spacing.screen,
+    flexWrap: 'wrap',
+    gap: theme.spacing.xs + 2,
   },
-  modalCard: {
-    width: '100%',
-    maxWidth: 420,
+  fullQueueName: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: theme.colors.glass.textPrimary,
+    flexShrink: 1,
   },
-  modalIconWrap: {
-    width: 48,
-    height: 48,
+  nextGlassTag: {
+    backgroundColor: theme.colors.glass.ctaSurface,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 2,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: theme.spacing.md,
   },
-  modalTitle: {
-    ...theme.typography.subtitle,
-    fontSize: 20,
-    fontWeight: '700',
-    color: theme.colors.ink,
-    marginBottom: theme.spacing.xs,
+  nextGlassTagText: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 11,
+    lineHeight: 15,
+    color: theme.colors.glass.ctaText,
   },
-  modalDescription: {
-    ...theme.typography.body,
-    color: theme.colors.slateText,
-    marginBottom: theme.spacing.md,
-  },
-  modalErrorBanner: {
-    marginBottom: theme.spacing.md,
-  },
-  modalInputWrap: {
-    marginBottom: theme.spacing.lg,
-  },
-  modalButtons: {
-    gap: theme.spacing.xs,
+  fullQueueTime: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.glass.textSecondary,
+    fontVariant: ['tabular-nums'],
   },
 });

@@ -59,9 +59,35 @@ export { Timeline } from './Timeline';
 export type { TimelineProps, TimelineStepItem } from './Timeline';
 export { BottomTabs } from './BottomTabs';
 export type { BottomTabsProps, BottomTabItemConfig } from './BottomTabs';
+export {
+  GlassPanel,
+  GlassBackdropTarget,
+  GlassAmbientBackdrop,
+  useReduceTransparency,
+} from './GlassPanel';
+export type {
+  GlassPanelProps,
+  GlassBackdropTargetProps,
+  GlassAmbientBackdropProps,
+  GlassVariant,
+} from './GlassPanel';
+export { GlassTabBar, GLASS_TAB_BAR_HEIGHT } from './GlassTabBar';
+export type { GlassTabBarProps } from './GlassTabBar';
 export { Stepper } from './Stepper';
 export type { StepperProps } from './Stepper';
 export { BarChart } from './BarChart';
 export type { BarChartItem, BarChartProps } from './BarChart';
+export { MultiSeriesBarChart } from './MultiSeriesBarChart';
+export type {
+  MultiSeriesBarChartProps,
+  MultiSeriesBarItem,
+  ChartSeriesSegment,
+  ChartLegendEntry,
+} from './MultiSeriesBarChart';
+export { TrendLineChart } from './TrendLineChart';
+export type {
+  TrendLineChartProps,
+  TrendLinePoint,
+} from './TrendLineChart';
 export { QrCodeView } from './QrCodeView';
 export type { QrCodeViewProps } from './QrCodeView';

@@ -170,5 +170,21 @@ export const walkinGuestSchema = z.object({
 
 export type WalkinGuestInput = z.infer<typeof walkinGuestSchema>;
 
+export const changePasswordSchema = z
+  .object({
+    newPassword: z
+      .string()
+      .min(8, 'Kata sandi baru minimal 8 karakter.'),
+    confirmPassword: z
+      .string()
+      .min(1, 'Konfirmasi kata sandi wajib diisi.'),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: 'Konfirmasi kata sandi tidak cocok.',
+    path: ['confirmPassword'],
+  });
+
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
 
 

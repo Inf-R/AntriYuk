@@ -24,11 +24,14 @@ export default function ProfilPemilikScreen() {
       fallbackInitials="PU"
       dangerTitle="Penghapusan Akun & Usaha"
       dangerDescription="Menghapus akun akan menghapus profil pemilik, data usaha Anda, seluruh sesi antrean, serta tiket terkait secara permanen."
-      dangerButtonA11y="Hapus akun dan usaha secara permanen"
+      dangerButtonA11y="Hapus akun dan data usaha secara permanen"
+      deleteTriggerLabel="Hapus Akun & Data Usaha"
       modalDeleteTitle="Hapus Akun & Usaha Permanen?"
-      modalDeleteDescription="Tindakan ini tidak dapat dibatalkan. Profil Anda, data usaha, dan seluruh riwayat sesi antrean akan dihapus selamanya."
+      modalDeleteDescription="Tindakan ini bersifat permanen dan tidak dapat dibatalkan."
       onBack={handleBackFromOnboarding}
       backAccessibilityLabel="Kembali ke pendaftaran usaha"
+      variant="glass"
+      hasFloatingTabBar={Boolean(ownerBusinessId)}
     />
   );
 }

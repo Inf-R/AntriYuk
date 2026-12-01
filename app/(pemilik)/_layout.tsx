@@ -1,6 +1,6 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { BottomTabs, type BottomTabItemConfig } from '@/components/ui';
+import { GlassTabBar, type BottomTabItemConfig } from '@/components/ui';
 import { useSession } from '@/hooks/useSession';
 import { theme } from '@/lib/theme';
 
@@ -46,13 +46,14 @@ export default function PemilikLayout() {
       backBehavior="history"
       screenOptions={{
         headerShown: false,
-        sceneStyle: { backgroundColor: theme.colors.canvas },
+        sceneStyle: { backgroundColor: theme.colors.glass.backdropDeep },
       }}
       tabBar={(props) => (
-        <BottomTabs
+        <GlassTabBar
           {...props}
           items={OWNER_TAB_ITEMS}
           hideBarOnRoutes={hideBarOnRoutes}
+          floatingRoutes={['index', 'ringkasan', 'pengaturan', 'profil']}
         />
       )}
     >

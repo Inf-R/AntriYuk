@@ -1,0 +1,791 @@
+/**
+ * TrendLineChart — grafik garis 2-seri bergaya Dark Glass bercahaya berbasis react-native-svg:
+ * - Sudut patah membulat halus (tanpa overshoot di bawah nol saat hari kosong)
+ * - Gradasi area lembut di bawah garis
+ * - Pilar sorot kaca vertikal + pil putih mengambang di atas titik terpilih
+ * - Lingkaran sorot pada label sumbu-X aktif
+ * - Fallback aman bila APK dev build lama belum ter-rebuild dengan react-native-svg
+ */
+import React, { useEffect, useId, useMemo, useState } from 'react';
+import {
+  LayoutChangeEvent,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  UIManager,
+  View,
+} from 'react-native';
+import Svg, {
+  Circle,
+  Defs,
+  Line,
+  LinearGradient,
+  Path,
+  Rect,
+  Stop,
+} from 'react-native-svg';
+import { theme } from '@/lib/theme';
+
+export interface TrendLinePoint {
+  key: string;
+  label: string;
+  tooltipTitle: string;
+  primaryValue: number;
+  secondaryValue: number;
+  highlight?: boolean;
+  accessibilityLabel?: string;
+}
+
+export interface TrendLineChartProps {
+  points: readonly TrendLinePoint[];
+  primaryLabel?: string;
+  secondaryLabel?: string;
+  primaryColor?: string;
+  secondaryColor?: string;
+  height?: number;
+  emptyLabel?: string;
+}
+
+interface Coord {
+  x: number;
+  y: number;
+}
+
+function isNativeSvgAvailable(): boolean {
+  if (Platform.OS === 'web') {
+    return true;
+  }
+  if (typeof UIManager.getViewManagerConfig !== 'function') {
+    return true;
+  }
+  return Boolean(
+    UIManager.getViewManagerConfig('RNSVGSvgView') ||
+      UIManager.getViewManagerConfig('RNSVGSvgViewAndroid')
+  );
+}
+
+/**
+ * Membangun path polyline dengan sudut melengkung halus (quadratic corner rounding)
+ * yang tidak pernah melampaui nilai minimum/maksimum (aman untuk nilai 0).
+ */
+function buildRoundedLinePath(coords: readonly Coord[], radius = 10): string {
+  if (coords.length === 0) {
+    return '';
+  }
+  const first = coords[0];
+  if (!first) {
+    return '';
+  }
+  if (coords.length === 1) {
+    return `M ${first.x.toFixed(1)} ${first.y.toFixed(1)}`;
+  }
+
+  const cmds: string[] = [`M ${first.x.toFixed(1)} ${first.y.toFixed(1)}`];
+
+  for (let i = 1; i < coords.length - 1; i += 1) {
+    const prev = coords[i - 1];
+    const curr = coords[i];
+    const next = coords[i + 1];
+    if (!prev || !curr || !next) {
+      continue;
+    }
+
+    const dx1 = prev.x - curr.x;
+    const dy1 = prev.y - curr.y;
+    const len1 = Math.hypot(dx1, dy1);
+
+    const dx2 = next.x - curr.x;
+    const dy2 = next.y - curr.y;
+    const len2 = Math.hypot(dx2, dy2);
+
+    const r = Math.min(radius, len1 * 0.36, len2 * 0.36);
+    if (r < 0.8 || len1 === 0 || len2 === 0) {
+      cmds.push(`L ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`);
+      continue;
+    }
+
+    const entryX = curr.x + (dx1 / len1) * r;
+    const entryY = curr.y + (dy1 / len1) * r;
+    const exitX = curr.x + (dx2 / len2) * r;
+    const exitY = curr.y + (dy2 / len2) * r;
+
+    cmds.push(`L ${entryX.toFixed(1)} ${entryY.toFixed(1)}`);
+    cmds.push(
+      `Q ${curr.x.toFixed(1)} ${curr.y.toFixed(1)} ${exitX.toFixed(1)} ${exitY.toFixed(1)}`
+    );
+  }
+
+  const last = coords[coords.length - 1];
+  if (last) {
+    cmds.push(`L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`);
+  }
+
+  return cmds.join(' ');
+}
+
+function buildClosedAreaPath(
+  linePath: string,
+  coords: readonly Coord[],
+  baselineY: number
+): string {
+  if (!linePath || coords.length < 2) {
+    return '';
+  }
+  const first = coords[0];
+  const last = coords[coords.length - 1];
+  if (!first || !last) {
+    return '';
+  }
+  return `${linePath} L ${last.x.toFixed(1)} ${baselineY.toFixed(1)} L ${first.x.toFixed(1)} ${baselineY.toFixed(1)} Z`;
+}
+
+export function TrendLineChart({
+  points,
+  primaryLabel = 'Total',
+  secondaryLabel = 'Selesai',
+  primaryColor = theme.colors.glass.textPrimary,
+  secondaryColor = theme.colors.accent,
+  height = 178,
+  emptyLabel = 'Belum ada riwayat tren 7 hari.',
+}: TrendLineChartProps) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const [plotWidth, setPlotWidth] = useState<number>(260);
+  const [pillWidth, setPillWidth] = useState<number>(96);
+  const [selectedIndex, setSelectedIndex] = useState<number>(() => {
+    const hiIdx = points.findIndex((p) => p.highlight);
+    return hiIdx >= 0 ? hiIdx : Math.max(0, points.length - 1);
+  });
+
+  // Sinkronkan indeks terpilih saat rentang tanggal berubah
+  useEffect(() => {
+    const hiIdx = points.findIndex((p) => p.highlight);
+    setSelectedIndex(hiIdx >= 0 ? hiIdx : Math.max(0, points.length - 1));
+  }, [points]);
+
+  const svgSupported = useMemo(() => isNativeSvgAvailable(), []);
+
+  if (points.length === 0) {
+    return (
+      <View style={styles.emptyWrap}>
+        <Text style={styles.emptyText}>{emptyLabel}</Text>
+      </View>
+    );
+  }
+
+  const safeSelectedIdx = Math.min(
+    Math.max(0, selectedIndex),
+    points.length - 1
+  );
+  const selectedPoint = points[safeSelectedIdx];
+
+  const rawMax = points.reduce(
+    (max, p) => Math.max(max, p.primaryValue, p.secondaryValue),
+    0
+  );
+  const scaleMax =
+    rawMax <= 0 ? 4 : rawMax <= 4 ? 4 : Math.ceil(rawMax / 2) * 2;
+  const scaleMid = Math.round(scaleMax / 2);
+
+  // Dimensi area plot SVG (sisakan ruang atas untuk pil putih mengambang)
+  const pillHeaderSpace = 34;
+  const topPad = 10;
+  const bottomPad = 8;
+  const svgHeight = Math.max(116, height - pillHeaderSpace);
+  const drawableHeight = svgHeight - topPad - bottomPad;
+  const baselineY = topPad + drawableHeight;
+  const sidePad = Math.max(14, plotWidth / (points.length * 2));
+
+  const stepX =
+    points.length > 1
+      ? (plotWidth - sidePad * 2) / (points.length - 1)
+      : 0;
+
+  const valueToY = (val: number): number => {
+    const clamped = Math.max(0, Math.min(scaleMax, val));
+    return baselineY - (clamped / scaleMax) * drawableHeight;
+  };
+
+  const primaryCoords: Coord[] = points.map((p, i) => ({
+    x: points.length === 1 ? plotWidth / 2 : sidePad + i * stepX,
+    y: valueToY(p.primaryValue),
+  }));
+
+  const secondaryCoords: Coord[] = points.map((p, i) => ({
+    x: points.length === 1 ? plotWidth / 2 : sidePad + i * stepX,
+    y: valueToY(p.secondaryValue),
+  }));
+
+  const primaryPath = buildRoundedLinePath(primaryCoords, 10);
+  const secondaryPath = buildRoundedLinePath(secondaryCoords, 10);
+  const primaryAreaPath = buildClosedAreaPath(
+    primaryPath,
+    primaryCoords,
+    baselineY
+  );
+  const secondaryAreaPath = buildClosedAreaPath(
+    secondaryPath,
+    secondaryCoords,
+    baselineY
+  );
+
+  const activePrimaryCoord = primaryCoords[safeSelectedIdx];
+  const activeSecondaryCoord = secondaryCoords[safeSelectedIdx];
+
+  const pillarWidth = 28;
+  const activeX = activePrimaryCoord?.x ?? plotWidth / 2;
+  const pillarTopY = 2;
+  const pillarHeight = Math.max(24, baselineY - pillarTopY + 4);
+
+  // Posisi horizontal pil putih mengambang tepat di atas pilar & aman dari tepi
+  const pillLeft = Math.max(
+    0,
+    Math.min(Math.max(0, plotWidth - pillWidth), activeX - pillWidth / 2)
+  );
+
+  const handlePlotLayout = (e: LayoutChangeEvent) => {
+    const w = Math.floor(e.nativeEvent.layout.width);
+    if (w > 40 && Math.abs(w - plotWidth) > 1) {
+      setPlotWidth(w);
+    }
+  };
+
+  const handlePillLayout = (e: LayoutChangeEvent) => {
+    const w = Math.ceil(e.nativeEvent.layout.width);
+    if (w > 0 && Math.abs(w - pillWidth) > 1) {
+      setPillWidth(w);
+    }
+  };
+
+  const totalAreaGradId = `totalArea_${uid}`;
+  const doneAreaGradId = `doneArea_${uid}`;
+  const pillarGradId = `pillar_${uid}`;
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.chartBody}>
+        {/* Sumbu Y di kiri */}
+        <View
+          style={[
+            styles.yAxisCol,
+            {
+              marginTop: pillHeaderSpace + topPad - 5,
+              height: drawableHeight + 10,
+            },
+          ]}
+        >
+          <Text style={styles.yTick}>{scaleMax}</Text>
+          <Text style={styles.yTick}>{scaleMid}</Text>
+          <Text style={styles.yTick}>0</Text>
+        </View>
+
+        {/* Kanvas garis + pil mengambang + sumbu X */}
+        <View style={styles.plotColumn} onLayout={handlePlotLayout}>
+          {/* Pil putih mengambang di atas pilar sorot */}
+          <View style={[styles.floatingPillTrack, { height: pillHeaderSpace }]}>
+            {selectedPoint ? (
+              <View
+                onLayout={handlePillLayout}
+                style={[styles.floatingPill, { left: pillLeft }]}
+                accessible
+                accessibilityLiveRegion="polite"
+                accessibilityLabel={`${selectedPoint.tooltipTitle}: ${primaryLabel} ${selectedPoint.primaryValue}, ${secondaryLabel} ${selectedPoint.secondaryValue}`}
+              >
+                <Text style={styles.floatingPillPrimary}>
+                  {selectedPoint.primaryValue}
+                </Text>
+                <Text style={styles.floatingPillSep}>·</Text>
+                <Text style={styles.floatingPillSecondary}>
+                  {selectedPoint.secondaryValue} sls
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Area Grafik SVG */}
+          <View style={[styles.svgFrame, { height: svgHeight }]}>
+            {svgSupported ? (
+              <Svg width={plotWidth} height={svgHeight}>
+                <Defs>
+                  <LinearGradient
+                    id={totalAreaGradId}
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <Stop
+                      offset="0%"
+                      stopColor={theme.colors.accent}
+                      stopOpacity="0.30"
+                    />
+                    <Stop
+                      offset="65%"
+                      stopColor={theme.colors.primary}
+                      stopOpacity="0.10"
+                    />
+                    <Stop
+                      offset="100%"
+                      stopColor={theme.colors.primary}
+                      stopOpacity="0"
+                    />
+                  </LinearGradient>
+
+                  <LinearGradient
+                    id={doneAreaGradId}
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <Stop
+                      offset="0%"
+                      stopColor={secondaryColor}
+                      stopOpacity="0.22"
+                    />
+                    <Stop
+                      offset="100%"
+                      stopColor={secondaryColor}
+                      stopOpacity="0"
+                    />
+                  </LinearGradient>
+
+                  <LinearGradient
+                    id={pillarGradId}
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <Stop
+                      offset="0%"
+                      stopColor={theme.colors.white}
+                      stopOpacity="0.28"
+                    />
+                    <Stop
+                      offset="55%"
+                      stopColor={theme.colors.primarySoft}
+                      stopOpacity="0.14"
+                    />
+                    <Stop
+                      offset="100%"
+                      stopColor={theme.colors.white}
+                      stopOpacity="0.04"
+                    />
+                  </LinearGradient>
+                </Defs>
+
+                {/* Garis kisi horizontal samar */}
+                <Line
+                  x1={0}
+                  y1={topPad}
+                  x2={plotWidth}
+                  y2={topPad}
+                  stroke={theme.colors.glass.divider}
+                  strokeWidth={1}
+                />
+                <Line
+                  x1={0}
+                  y1={topPad + drawableHeight / 2}
+                  x2={plotWidth}
+                  y2={topPad + drawableHeight / 2}
+                  stroke={theme.colors.glass.divider}
+                  strokeWidth={1}
+                />
+                <Line
+                  x1={0}
+                  y1={baselineY}
+                  x2={plotWidth}
+                  y2={baselineY}
+                  stroke={theme.colors.glass.divider}
+                  strokeWidth={1}
+                />
+
+                {/* Area gradasi di bawah garis */}
+                {primaryAreaPath ? (
+                  <Path d={primaryAreaPath} fill={`url(#${totalAreaGradId})`} />
+                ) : null}
+                {secondaryAreaPath ? (
+                  <Path
+                    d={secondaryAreaPath}
+                    fill={`url(#${doneAreaGradId})`}
+                  />
+                ) : null}
+
+                {/* Pilar kaca sorot vertikal pada titik terpilih */}
+                <Rect
+                  x={activeX - pillarWidth / 2}
+                  y={pillarTopY}
+                  width={pillarWidth}
+                  height={pillarHeight}
+                  rx={pillarWidth / 2}
+                  fill={`url(#${pillarGradId})`}
+                />
+
+                {/* Garis 2: Selesai (Vivid Cobalt + glow halus) */}
+                {secondaryPath ? (
+                  <>
+                    <Path
+                      d={secondaryPath}
+                      fill="none"
+                      stroke={secondaryColor}
+                      strokeWidth={5.5}
+                      strokeOpacity={0.26}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <Path
+                      d={secondaryPath}
+                      fill="none"
+                      stroke={secondaryColor}
+                      strokeWidth={2.2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </>
+                ) : null}
+
+                {/* Garis 1: Total (Ice Canvas terang + glow halus) */}
+                {primaryPath ? (
+                  <>
+                    <Path
+                      d={primaryPath}
+                      fill="none"
+                      stroke={theme.colors.primarySoft}
+                      strokeWidth={6}
+                      strokeOpacity={0.22}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <Path
+                      d={primaryPath}
+                      fill="none"
+                      stroke={primaryColor}
+                      strokeWidth={2.4}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </>
+                ) : null}
+
+                {/* Titik aktif pada garis Selesai */}
+                {activeSecondaryCoord ? (
+                  <Circle
+                    cx={activeSecondaryCoord.x}
+                    cy={activeSecondaryCoord.y}
+                    r={4}
+                    fill={secondaryColor}
+                    stroke={theme.colors.white}
+                    strokeWidth={1.8}
+                  />
+                ) : null}
+
+                {/* Titik aktif bercahaya pada garis Total */}
+                {activePrimaryCoord ? (
+                  <>
+                    <Circle
+                      cx={activePrimaryCoord.x}
+                      cy={activePrimaryCoord.y}
+                      r={8}
+                      fill={theme.colors.white}
+                      fillOpacity={0.22}
+                    />
+                    <Circle
+                      cx={activePrimaryCoord.x}
+                      cy={activePrimaryCoord.y}
+                      r={4.2}
+                      fill={theme.colors.white}
+                    />
+                  </>
+                ) : null}
+              </Svg>
+            ) : (
+              /* Fallback aman bila APK dev build lama belum memiliki RNSVGSvgView */
+              <View style={styles.fallbackBarsRow}>
+                {points.map((p, idx) => {
+                  const isSel = idx === safeSelectedIdx;
+                  const h1 =
+                    p.primaryValue > 0
+                      ? Math.max(
+                          6,
+                          Math.round((p.primaryValue / scaleMax) * drawableHeight)
+                        )
+                      : 2;
+                  const h2 =
+                    p.secondaryValue > 0
+                      ? Math.max(
+                          6,
+                          Math.round(
+                            (p.secondaryValue / scaleMax) * drawableHeight
+                          )
+                        )
+                      : 2;
+                  return (
+                    <View
+                      key={p.key}
+                      style={[
+                        styles.fallbackCol,
+                        isSel ? styles.fallbackColActive : null,
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.fallbackBar,
+                          { height: h1, backgroundColor: primaryColor },
+                        ]}
+                      />
+                      <View
+                        style={[
+                          styles.fallbackBar,
+                          { height: h2, backgroundColor: secondaryColor },
+                        ]}
+                      />
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+
+            {/* Lapisan sentuh interaktif untuk memilih titik tanggal mana pun */}
+            <View style={styles.touchOverlayRow}>
+              {points.map((p, idx) => (
+                <Pressable
+                  key={p.key}
+                  onPress={() => setSelectedIndex(idx)}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    p.accessibilityLabel ??
+                    `${p.tooltipTitle}: ${primaryLabel} ${p.primaryValue}, ${secondaryLabel} ${p.secondaryValue}`
+                  }
+                  accessibilityState={{ selected: idx === safeSelectedIdx }}
+                  style={styles.touchSlice}
+                />
+              ))}
+            </View>
+          </View>
+
+          {/* Label Sumbu X dengan lingkaran sorot kaca pada tanggal terpilih */}
+          <View style={styles.xAxisRow}>
+            {points.map((p, idx) => {
+              const isSel = idx === safeSelectedIdx;
+              return (
+                <Pressable
+                  key={p.key}
+                  onPress={() => setSelectedIndex(idx)}
+                  hitSlop={4}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Pilih ${p.tooltipTitle}`}
+                  accessibilityState={{ selected: isSel }}
+                  style={styles.xAxisCell}
+                >
+                  <View
+                    style={[
+                      styles.xLabelPill,
+                      isSel ? styles.xLabelPillActive : null,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.xLabelText,
+                        isSel ? styles.xLabelTextActive : null,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {p.label}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      </View>
+
+      {/* Legenda 2 garis */}
+      <View style={styles.legendRow}>
+        <View style={styles.legendItem}>
+          <View
+            style={[styles.legendLineSwatch, { backgroundColor: primaryColor }]}
+          />
+          <Text style={styles.legendLabel}>{primaryLabel}</Text>
+        </View>
+        <View style={styles.legendItem}>
+          <View
+            style={[
+              styles.legendLineSwatch,
+              { backgroundColor: secondaryColor },
+            ]}
+          />
+          <Text style={styles.legendLabel}>{secondaryLabel}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    gap: theme.spacing.md,
+  },
+  emptyWrap: {
+    paddingVertical: theme.spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 13,
+    color: theme.colors.glass.textSecondary,
+    textAlign: 'center',
+  },
+  chartBody: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: theme.spacing.sm,
+  },
+  yAxisCol: {
+    width: 24,
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+  },
+  yTick: {
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 10,
+    lineHeight: 12,
+    color: theme.colors.glass.textMuted,
+    fontVariant: ['tabular-nums'],
+  },
+  plotColumn: {
+    flex: 1,
+  },
+  floatingPillTrack: {
+    position: 'relative',
+    width: '100%',
+    justifyContent: 'center',
+  },
+  floatingPill: {
+    position: 'absolute',
+    top: 2,
+    minWidth: 96,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: 5,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.ctaSurface,
+    ...theme.shadows.soft,
+  },
+  floatingPillPrimary: {
+    fontFamily: theme.fonts.sansExtraBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.glass.ctaText,
+    fontVariant: ['tabular-nums'],
+  },
+  floatingPillSep: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 12,
+    color: theme.colors.muted,
+  },
+  floatingPillSecondary: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 11,
+    lineHeight: 16,
+    color: theme.colors.slateText,
+    fontVariant: ['tabular-nums'],
+  },
+  svgFrame: {
+    width: '100%',
+    position: 'relative',
+  },
+  touchOverlayRow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+  },
+  touchSlice: {
+    flex: 1,
+  },
+  fallbackBarsRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-around',
+    paddingBottom: 8,
+  },
+  fallbackCol: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 3,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+    borderRadius: theme.radii.sm,
+  },
+  fallbackColActive: {
+    backgroundColor: theme.colors.glass.surfaceElevated,
+  },
+  fallbackBar: {
+    width: 8,
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+  },
+  xAxisRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 6,
+  },
+  xAxisCell: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  xLabelPill: {
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+    borderRadius: theme.radii.pill,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  xLabelPillActive: {
+    backgroundColor: theme.colors.glass.surfaceElevated,
+    borderColor: theme.colors.glass.borderHighlight,
+  },
+  xLabelText: {
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 10,
+    lineHeight: 13,
+    color: theme.colors.glass.textMuted,
+    fontVariant: ['tabular-nums'],
+  },
+  xLabelTextActive: {
+    fontFamily: theme.fonts.sansBold,
+    color: theme.colors.glass.textPrimary,
+  },
+  legendRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.lg,
+    paddingTop: 2,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  legendLineSwatch: {
+    width: 16,
+    height: 3,
+    borderRadius: theme.radii.pill,
+  },
+  legendLabel: {
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 12,
+    color: theme.colors.glass.textSecondary,
+  },
+});

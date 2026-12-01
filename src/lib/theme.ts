@@ -5,6 +5,23 @@ const fontFamily = Platform.select({
   default: 'System',
 });
 
+/**
+ * Pasangan font editorial & UI modern AntriYuk:
+ * - Instrument Serif (Regular / Italic): aksen nama toko & judul hero editorial
+ * - Plus Jakarta Sans (400..800): angka tabular, tombol, label, dan daftar bersih
+ * Catatan Android: saat memakai nama family berbobot spesifik ini, hindari menambahkan
+ * `fontWeight` atau `fontStyle` agar Android tidak kembali ke font sistem.
+ */
+export const fonts = {
+  serifRegular: 'InstrumentSerif_400Regular',
+  serifItalic: 'InstrumentSerif_400Regular_Italic',
+  sansRegular: 'PlusJakartaSans_400Regular',
+  sansMedium: 'PlusJakartaSans_500Medium',
+  sansSemiBold: 'PlusJakartaSans_600SemiBold',
+  sansBold: 'PlusJakartaSans_700Bold',
+  sansExtraBold: 'PlusJakartaSans_800ExtraBold',
+} as const;
+
 const tabular: TextStyle['fontVariant'] = ['tabular-nums'];
 
 /**
@@ -89,6 +106,51 @@ export const colors = {
       text: '#DC2626',
       background: '#FEE2E2',
     },
+  },
+
+  /**
+   * Token permukaan Glass Gelap (diturunkan ketat dari 8 warna LOCKED).
+   * Mematuhi kontras WCAG AA >= 4.5:1 di atas latar Charcoal Ink (#2B2D42).
+   */
+  glass: {
+    backdrop: palette.ink,
+    backdropDeep: '#1E2030',
+    surface: 'rgba(255, 255, 255, 0.08)',
+    surfaceElevated: 'rgba(255, 255, 255, 0.12)',
+    surfaceFallback: 'rgba(43, 45, 66, 0.80)',
+    surfaceSolid: '#353852',
+    surfacePressed: 'rgba(255, 255, 255, 0.17)',
+    surfaceMuted: 'rgba(237, 242, 244, 0.06)',
+    border: 'rgba(237, 242, 244, 0.16)',
+    borderHighlight: 'rgba(255, 255, 255, 0.28)',
+    divider: 'rgba(237, 242, 244, 0.11)',
+    glowPrimary: 'rgba(6, 60, 146, 0.62)',
+    glowAccent: 'rgba(50, 109, 218, 0.34)',
+    glowMist: 'rgba(228, 236, 251, 0.10)',
+    textPrimary: palette.canvas,
+    textSecondary: 'rgba(237, 242, 244, 0.78)',
+    textMuted: 'rgba(237, 242, 244, 0.62)',
+    ctaSurface: palette.white,
+    ctaText: palette.primary,
+    tabBarSurface: 'rgba(30, 32, 48, 0.90)',
+    tabBarBorder: 'rgba(237, 242, 244, 0.18)',
+    tabActiveCircle: palette.white,
+    tabActiveIcon: palette.primary,
+    tabInactiveIcon: 'rgba(237, 242, 244, 0.70)',
+    statusOpenBg: 'rgba(5, 150, 105, 0.22)',
+    statusOpenBorder: 'rgba(52, 211, 153, 0.38)',
+    statusOpenDot: '#34D399',
+    statusWarningBg: 'rgba(217, 119, 6, 0.22)',
+    statusWarningBorder: 'rgba(251, 191, 36, 0.38)',
+    statusWarningAccent: '#FBBF24',
+    statusDangerBg: 'rgba(220, 38, 38, 0.22)',
+    statusDangerBorder: 'rgba(248, 113, 113, 0.42)',
+    statusDangerAccent: '#F87171',
+    statusDangerText: '#FEE2E2',
+    statusCobaltBg: 'rgba(50, 109, 218, 0.26)',
+    statusCobaltBorder: 'rgba(228, 236, 251, 0.28)',
+    statusNeutralBg: 'rgba(237, 242, 244, 0.10)',
+    statusNeutralBorder: 'rgba(237, 242, 244, 0.20)',
   },
 } as const;
 
@@ -311,6 +373,7 @@ export const typography: Record<TypographyKey, TextStyle> = {
 
 export const theme = {
   colors,
+  fonts,
   spacing,
   radii,
   sizes,

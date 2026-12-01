@@ -14,13 +14,16 @@ export interface BarChartProps {
   items: readonly BarChartItem[];
   height?: number;
   emptyLabel?: string;
+  variant?: 'light' | 'glass';
 }
 
 export function BarChart({
   items,
   height = 140,
   emptyLabel = 'Belum ada data untuk ditampilkan.',
+  variant = 'light',
 }: BarChartProps) {
+  const isGlass = variant === 'glass';
   const maxValue = items.reduce(
     (max, item) => (item.value > max ? item.value : max),
     0
@@ -29,7 +32,11 @@ export function BarChart({
   if (items.length === 0) {
     return (
       <View style={styles.emptyWrap}>
-        <Text style={styles.emptyText}>{emptyLabel}</Text>
+        <Text
+          style={[styles.emptyText, isGlass ? styles.emptyTextGlass : null]}
+        >
+          {emptyLabel}
+        </Text>
       </View>
     );
   }
@@ -51,11 +58,17 @@ export function BarChart({
             ? Math.max(6, Math.round(ratio * maxBarHeight))
             : 2;
 
-        const barColor = item.highlight
-          ? theme.colors.primary
-          : item.value > 0
-            ? theme.colors.accent
-            : theme.colors.border;
+        const barColor = isGlass
+          ? item.highlight
+            ? theme.colors.glass.ctaSurface
+            : item.value > 0
+              ? theme.colors.accent
+              : theme.colors.glass.border
+          : item.highlight
+            ? theme.colors.primary
+            : item.value > 0
+              ? theme.colors.accent
+              : theme.colors.border;
 
         return (
           <View
@@ -72,8 +85,17 @@ export function BarChart({
             <Text
               style={[
                 styles.valueText,
-                item.highlight ? styles.valueTextHighlight : null,
-                item.value === 0 ? styles.valueTextZero : null,
+                isGlass ? styles.valueTextGlass : null,
+                item.highlight
+                  ? isGlass
+                    ? styles.valueTextHighlightGlass
+                    : styles.valueTextHighlight
+                  : null,
+                item.value === 0
+                  ? isGlass
+                    ? styles.valueTextZeroGlass
+                    : styles.valueTextZero
+                  : null,
               ]}
               numberOfLines={1}
             >
@@ -95,7 +117,12 @@ export function BarChart({
             <Text
               style={[
                 styles.axisLabel,
-                item.highlight ? styles.axisLabelHighlight : null,
+                isGlass ? styles.axisLabelGlass : null,
+                item.highlight
+                  ? isGlass
+                    ? styles.axisLabelHighlightGlass
+                    : styles.axisLabelHighlight
+                  : null,
               ]}
               numberOfLines={1}
             >
@@ -192,5 +219,32 @@ const styles = StyleSheet.create({
   axisLabelHighlight: {
     fontWeight: '700',
     color: theme.colors.primary,
+  },
+  emptyTextGlass: {
+    fontFamily: theme.fonts.sansRegular,
+    color: theme.colors.glass.textSecondary,
+  },
+  valueTextGlass: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontWeight: undefined,
+    color: theme.colors.glass.textSecondary,
+  },
+  valueTextHighlightGlass: {
+    fontFamily: theme.fonts.sansBold,
+    fontWeight: undefined,
+    color: theme.colors.glass.textPrimary,
+  },
+  valueTextZeroGlass: {
+    color: theme.colors.glass.textMuted,
+  },
+  axisLabelGlass: {
+    fontFamily: theme.fonts.sansMedium,
+    fontWeight: undefined,
+    color: theme.colors.glass.textMuted,
+  },
+  axisLabelHighlightGlass: {
+    fontFamily: theme.fonts.sansBold,
+    fontWeight: undefined,
+    color: theme.colors.glass.textPrimary,
   },
 });

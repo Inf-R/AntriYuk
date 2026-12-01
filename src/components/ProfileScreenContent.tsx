@@ -1,19 +1,29 @@
-import React, { useState } from 'react';
+import React, { ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
+  ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
+import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { useQueryClient } from '@tanstack/react-query';
+import type { Session } from '@supabase/supabase-js';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useOnline } from '@/hooks/useOnline';
 import { useSession } from '@/hooks/useSession';
 import { getFriendlyErrorMessage } from '@/lib/errors';
+import { supabase } from '@/lib/supabase';
 import {
+  changePasswordSchema,
   deleteAccountConfirmSchema,
   updateDisplayNameSchema,
 } from '@/lib/validation';
@@ -23,6 +33,9 @@ import {
   Button,
   Card,
   EmptyState,
+  GLASS_TAB_BAR_HEIGHT,
+  GlassAmbientBackdrop,
+  GlassPanel,
   Icon,
   type IconName,
   Input,
@@ -30,6 +43,8 @@ import {
   Screen,
   ScreenHeader,
   Skeleton,
+  useReducedMotion,
+  useReduceTransparency,
 } from '@/components/ui';
 
 export interface ProfileScreenContentProps {
@@ -39,10 +54,73 @@ export interface ProfileScreenContentProps {
   dangerTitle: string;
   dangerDescription: string;
   dangerButtonA11y: string;
+  /** Label ringkas pemicu hapus akun pada varian glass. */
+  deleteTriggerLabel?: string;
   modalDeleteTitle: string;
   modalDeleteDescription: string;
   onBack?: () => void;
   backAccessibilityLabel?: string;
+  /** Tema visual. Default 'light' (pelanggan); 'glass' untuk sisi pemilik. */
+  variant?: 'light' | 'glass';
+  /** Sisakan ruang bawah ekstra untuk GlassTabBar mengambang. Default true saat variant='glass' dan tanpa onBack. */
+  hasFloatingTabBar?: boolean;
+}
+
+const SNACKBAR_AUTO_HIDE_MS = 4000;
+const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
+
+interface LoginMethodSummary {
+  subtitle: string;
+  methodLabel: string;
+  icon: IconName;
+  canChangePassword: boolean;
+}
+
+function getLoginMethodSummary(session: Session | null): LoginMethodSummary {
+  const user = session?.user;
+  const rawProvider =
+    typeof user?.app_metadata?.provider === 'string'
+      ? user.app_metadata.provider.toLowerCase()
+      : '';
+  const providersList = Array.isArray(user?.app_metadata?.providers)
+    ? user.app_metadata.providers
+        .filter((p): p is string => typeof p === 'string')
+        .map((p) => p.toLowerCase())
+    : [];
+  const hasGoogle =
+    rawProvider === 'google' || providersList.includes('google');
+  const hasApple = rawProvider === 'apple' || providersList.includes('apple');
+
+  if (hasGoogle) {
+    return {
+      subtitle: 'Terhubung dengan Google',
+      methodLabel: 'Google',
+      icon: 'logo-google',
+      canChangePassword: providersList.includes('email'),
+    };
+  }
+  if (hasApple) {
+    return {
+      subtitle: 'Terhubung dengan Apple',
+      methodLabel: 'Apple',
+      icon: 'logo-apple',
+      canChangePassword: providersList.includes('email'),
+    };
+  }
+  if (rawProvider === 'email' || user?.email) {
+    return {
+      subtitle: 'Masuk dengan Email & Sandi',
+      methodLabel: 'Email & Kata Sandi',
+      icon: 'mail-outline',
+      canChangePassword: true,
+    };
+  }
+  return {
+    subtitle: 'Sesi akun aktif',
+    methodLabel: 'Akun AntriYuk',
+    icon: 'key-outline',
+    canChangePassword: false,
+  };
 }
 
 function getInitials(displayName: string, fallbackInitials: string): string {
@@ -65,13 +143,22 @@ export function ProfileScreenContent({
   dangerTitle,
   dangerDescription,
   dangerButtonA11y,
+  deleteTriggerLabel = 'Hapus Akun & Data Usaha',
   modalDeleteTitle,
   modalDeleteDescription,
   onBack,
   backAccessibilityLabel,
+  variant = 'light',
+  hasFloatingTabBar,
 }: ProfileScreenContentProps) {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const backdropRef = useRef<ComponentRef<typeof View> | null>(null);
+  const reduceMotion = useReducedMotion();
+  const reduceTransparency = useReduceTransparency();
+
   const {
+    session,
     profile,
     isLoading,
     refreshUserContext,
@@ -85,19 +172,48 @@ export function ProfileScreenContent({
   const [signingOut, setSigningOut] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [savingName, setSavingName] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
 
   const [showEditNameModal, setShowEditNameModal] = useState(false);
   const [displayNameInput, setDisplayNameInput] = useState('');
+  const [editNameFocused, setEditNameFocused] = useState(false);
   const [editNameError, setEditNameError] = useState<string | null>(null);
+
+  const [showSecurityModal, setShowSecurityModal] = useState(false);
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [newPasswordInput, setNewPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [newPassFocused, setNewPassFocused] = useState(false);
+  const [confirmPassFocused, setConfirmPassFocused] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [confirmText, setConfirmText] = useState('');
+  const [confirmFocused, setConfirmFocused] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const isBusy = signingOut || deleting || savingName;
+  const isGlass = variant === 'glass';
+  const showTabClearance = hasFloatingTabBar ?? (isGlass && !onBack);
+  const loginSummary = useMemo(() => getLoginMethodSummary(session), [session]);
+  const accountEmail = session?.user?.email?.trim() ?? '';
+  const isEmailVerified = Boolean(session?.user?.email_confirmed_at);
+
+  useEffect(() => {
+    if (!isGlass || !successMessage) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setSuccessMessage(null);
+    }, SNACKBAR_AUTO_HIDE_MS);
+    return () => clearTimeout(timer);
+  }, [isGlass, successMessage]);
+
+  const isBusy = signingOut || deleting || savingName || savingPassword;
   const confirmParsed = deleteAccountConfirmSchema.safeParse({ confirmText });
   const canConfirmDelete = confirmParsed.success && isOnline && !isBusy;
 
@@ -105,6 +221,12 @@ export function ProfileScreenContent({
     displayName: displayNameInput,
   });
   const canSaveName = nameParsed.success && isOnline && !isBusy;
+
+  const passwordParsed = changePasswordSchema.safeParse({
+    newPassword: newPasswordInput,
+    confirmPassword: confirmPasswordInput,
+  });
+  const canSavePassword = passwordParsed.success && isOnline && !isBusy;
 
   function handleOpenEditNameModal(): void {
     if (isBusy || !profile) {
@@ -114,6 +236,55 @@ export function ProfileScreenContent({
     setEditNameError(null);
     setSuccessMessage(null);
     setShowEditNameModal(true);
+  }
+
+  function handleOpenSecurityModal(): void {
+    if (isBusy) {
+      return;
+    }
+    setShowPasswordForm(false);
+    setNewPasswordInput('');
+    setConfirmPasswordInput('');
+    setShowNewPassword(false);
+    setShowConfirmPassword(false);
+    setPasswordError(null);
+    setShowSecurityModal(true);
+  }
+
+  async function handleSavePassword(): Promise<void> {
+    const parsed = changePasswordSchema.safeParse({
+      newPassword: newPasswordInput,
+      confirmPassword: confirmPasswordInput,
+    });
+    if (!parsed.success) {
+      setPasswordError(
+        parsed.error.issues[0]?.message ?? 'Periksa kembali kata sandi baru Anda.'
+      );
+      return;
+    }
+    if (!isOnline || isBusy) {
+      return;
+    }
+    setSavingPassword(true);
+    setPasswordError(null);
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: parsed.data.newPassword,
+      });
+      if (error) {
+        setPasswordError(getFriendlyErrorMessage(error));
+        return;
+      }
+      setShowSecurityModal(false);
+      setShowPasswordForm(false);
+      setNewPasswordInput('');
+      setConfirmPasswordInput('');
+      setSuccessMessage('Kata sandi akun berhasil diperbarui.');
+    } catch (err: unknown) {
+      setPasswordError(getFriendlyErrorMessage(err));
+    } finally {
+      setSavingPassword(false);
+    }
   }
 
   async function handleSaveDisplayName(): Promise<void> {
@@ -204,6 +375,1193 @@ export function ProfileScreenContent({
     }
   }
 
+  /* ========================================================================
+   * VARIAN DARK GLASS (SISI PEMILIK USAHA)
+   * ====================================================================== */
+  if (isGlass) {
+    const bottomClearance = showTabClearance
+      ? Math.max(insets.bottom, theme.spacing.md) +
+        GLASS_TAB_BAR_HEIGHT +
+        theme.spacing.xxl
+      : Math.max(insets.bottom, theme.spacing.lg) + theme.spacing.xl;
+
+    if (isLoading) {
+      return (
+        <View style={glassStyles.root} accessibilityLabel="Memuat profil">
+          <StatusBar style="light" />
+          <GlassAmbientBackdrop backdropRef={backdropRef} />
+          <View
+            style={[
+              glassStyles.skeletonWrap,
+              {
+                paddingTop: insets.top + theme.spacing.md,
+                paddingBottom: bottomClearance,
+              },
+            ]}
+          >
+            <View style={glassStyles.skeletonTitle} />
+            <View style={glassStyles.skeletonIdentity} />
+            <View style={glassStyles.skeletonMenu} />
+          </View>
+        </View>
+      );
+    }
+
+    if (!profile) {
+      return (
+        <View style={glassStyles.root}>
+          <StatusBar style="light" />
+          <GlassAmbientBackdrop backdropRef={backdropRef} />
+          <View
+            style={[
+              glassStyles.errorScreenWrap,
+              {
+                paddingTop: insets.top + theme.spacing.xl,
+                paddingBottom: bottomClearance,
+              },
+            ]}
+          >
+            <OfflineBanner />
+            <GlassPanel
+              blurTarget={backdropRef}
+              variant="elevated"
+              radius={24}
+              padding={24}
+            >
+              <View style={glassStyles.errorCardBody}>
+                <View style={glassStyles.errorIconCircle}>
+                  <Icon
+                    name="alert-circle-outline"
+                    size={28}
+                    color={theme.colors.glass.statusDangerAccent}
+                  />
+                </View>
+                <Text style={glassStyles.errorTitle} accessibilityRole="header">
+                  Gagal Memuat Profil
+                </Text>
+                <Text style={glassStyles.errorDesc}>
+                  Data profil tidak dapat dimuat saat ini.
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    void refreshUserContext();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Muat ulang profil"
+                  style={({ pressed }) => [
+                    glassStyles.whitePillBtn,
+                    pressed ? glassStyles.pressedOpacity : null,
+                  ]}
+                >
+                  <Icon
+                    name="refresh-outline"
+                    size={18}
+                    color={theme.colors.glass.ctaText}
+                  />
+                  <Text style={glassStyles.whitePillBtnText}>Coba Lagi</Text>
+                </Pressable>
+              </View>
+            </GlassPanel>
+          </View>
+        </View>
+      );
+    }
+
+    const initials = getInitials(profile.display_name, fallbackInitials);
+
+    return (
+      <View style={glassStyles.root}>
+        <StatusBar style="light" />
+        <GlassAmbientBackdrop backdropRef={backdropRef} />
+
+        <ScrollView
+          style={glassStyles.flex}
+          contentContainerStyle={[
+            glassStyles.scrollContent,
+            {
+              paddingTop: insets.top + theme.spacing.md,
+              paddingBottom: bottomClearance,
+            },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* 1. HEADER HALAMAN (RATA KIRI, RINGKAS) */}
+          <View style={glassStyles.headerRow}>
+            {onBack ? (
+              <GlassPanel
+                blurTarget={backdropRef}
+                variant="elevated"
+                radius={theme.radii.pill}
+                onPress={onBack}
+                accessibilityLabel={backAccessibilityLabel ?? 'Kembali'}
+                style={glassStyles.backBtnGlass}
+                contentStyle={glassStyles.backBtnContent}
+              >
+                <Icon
+                  name="chevron-back"
+                  size={20}
+                  color={theme.colors.glass.textPrimary}
+                />
+              </GlassPanel>
+            ) : null}
+
+            <View style={glassStyles.headerTextCol}>
+              <View style={glassStyles.mixedTitleRow}>
+                <Text
+                  style={glassStyles.pageTitleSans}
+                  accessibilityRole="header"
+                >
+                  Profil
+                </Text>
+                <Text style={glassStyles.pageTitleSerif}>Akun</Text>
+              </View>
+              <Text style={glassStyles.pageSubtitle}>
+                Kelola identitas, privasi, dan keamanan akun Anda
+              </Text>
+            </View>
+          </View>
+
+          <OfflineBanner />
+
+          {errorMessage ? (
+            <View
+              style={glassStyles.errorBannerBox}
+              accessibilityLiveRegion="polite"
+            >
+              <Icon
+                name="alert-circle"
+                size={18}
+                color={theme.colors.glass.statusDangerAccent}
+              />
+              <Text style={glassStyles.errorBannerText}>{errorMessage}</Text>
+              <Pressable
+                onPress={() => setErrorMessage(null)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Tutup pesan error"
+              >
+                <Icon
+                  name="close"
+                  size={18}
+                  color={theme.colors.glass.statusDangerText}
+                />
+              </Pressable>
+            </View>
+          ) : null}
+
+          {/* 2. KARTU IDENTITAS HORIZONTAL (3 KOLOM SEJAJAR) */}
+          <GlassPanel
+            blurTarget={backdropRef}
+            variant="elevated"
+            intensity={42}
+            radius={24}
+            padding={16}
+          >
+            <View style={glassStyles.identityRow}>
+              {/* Kolom Kiri: Avatar Lingkaran Berinisial */}
+              <View
+                style={glassStyles.avatarGlassCircle}
+                accessible
+                accessibilityRole="image"
+                accessibilityLabel={`Avatar inisial ${profile.display_name}`}
+              >
+                <Text style={glassStyles.avatarInitials}>{initials}</Text>
+              </View>
+
+              {/* Kolom Tengah: Nama, Email, Badge Peran */}
+              <View style={glassStyles.identityCenter}>
+                <Text
+                  style={glassStyles.displayNameSerif}
+                  accessibilityRole="header"
+                  numberOfLines={1}
+                >
+                  {profile.display_name}
+                </Text>
+
+                {accountEmail ? (
+                  <Text
+                    style={glassStyles.identityEmail}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
+                    {accountEmail}
+                  </Text>
+                ) : null}
+
+                <View style={glassStyles.roleGlassPill}>
+                  <Icon
+                    name={roleIcon}
+                    size={12}
+                    color={theme.colors.glass.textPrimary}
+                  />
+                  <Text style={glassStyles.roleGlassText}>{roleLabel}</Text>
+                </View>
+              </View>
+
+              {/* Kolom Kanan: Tombol Ikon Edit Nama Tampilan */}
+              <Pressable
+                onPress={handleOpenEditNameModal}
+                disabled={!isOnline || isBusy}
+                accessibilityRole="button"
+                accessibilityLabel="Ubah nama tampilan profil"
+                accessibilityState={{ disabled: !isOnline || isBusy }}
+                style={({ pressed }) => [
+                  glassStyles.editIconHitbox,
+                  pressed ? glassStyles.pressedOpacity : null,
+                  !isOnline || isBusy ? glassStyles.disabledOpacity : null,
+                ]}
+              >
+                <View style={glassStyles.editIconCircle}>
+                  <Icon
+                    name="pencil-outline"
+                    size={17}
+                    color={theme.colors.glass.textPrimary}
+                  />
+                </View>
+              </Pressable>
+            </View>
+          </GlassPanel>
+
+          {/* 3. SEKSI MENU AKUN & PRIVASI */}
+          <View style={glassStyles.menuSection}>
+            <Text style={glassStyles.sectionLabel} accessibilityRole="header">
+              AKUN &amp; PRIVASI
+            </Text>
+
+            <GlassPanel
+              blurTarget={backdropRef}
+              variant="default"
+              intensity={36}
+              radius={22}
+              padding={0}
+            >
+              <Pressable
+                onPress={handleOpenSecurityModal}
+                disabled={isBusy}
+                accessibilityRole="button"
+                accessibilityLabel={`Keamanan dan Login, ${loginSummary.subtitle}`}
+                accessibilityState={{ disabled: isBusy }}
+                style={({ pressed }) => [
+                  glassStyles.menuRow,
+                  glassStyles.menuRowDivider,
+                  pressed ? glassStyles.menuRowPressed : null,
+                  isBusy ? glassStyles.disabledOpacity : null,
+                ]}
+              >
+                <View style={glassStyles.menuIconCircle}>
+                  <Icon
+                    name="lock-closed-outline"
+                    size={18}
+                    color={theme.colors.glass.textPrimary}
+                  />
+                </View>
+                <View style={glassStyles.menuTexts}>
+                  <Text style={glassStyles.menuTitle}>Keamanan &amp; Login</Text>
+                  <Text style={glassStyles.menuSubtitle} numberOfLines={1}>
+                    {loginSummary.subtitle}
+                  </Text>
+                </View>
+                <Icon
+                  name="chevron-forward"
+                  size={18}
+                  color={theme.colors.glass.textMuted}
+                />
+              </Pressable>
+
+              <Pressable
+                onPress={() => router.push('/kebijakan-privasi')}
+                disabled={isBusy}
+                accessibilityRole="button"
+                accessibilityLabel="Baca Kebijakan Privasi AntriYuk"
+                accessibilityState={{ disabled: isBusy }}
+                style={({ pressed }) => [
+                  glassStyles.menuRow,
+                  pressed ? glassStyles.menuRowPressed : null,
+                  isBusy ? glassStyles.disabledOpacity : null,
+                ]}
+              >
+                <View style={glassStyles.menuIconCircle}>
+                  <Icon
+                    name="shield-checkmark-outline"
+                    size={18}
+                    color={theme.colors.glass.textPrimary}
+                  />
+                </View>
+                <View style={glassStyles.menuTexts}>
+                  <Text style={glassStyles.menuTitle}>Kebijakan Privasi</Text>
+                  <Text style={glassStyles.menuSubtitle} numberOfLines={2}>
+                    Pelindungan data pribadi dan hak pengguna
+                  </Text>
+                </View>
+                <Icon
+                  name="chevron-forward"
+                  size={18}
+                  color={theme.colors.glass.textMuted}
+                />
+              </Pressable>
+            </GlassPanel>
+          </View>
+
+          {/* 4. AKSI SESI, PEMICU HAPUS AKUN RINGKAS & VERSI APLIKASI */}
+          <View style={glassStyles.sessionFooterSection}>
+            <GlassPanel
+              blurTarget={backdropRef}
+              variant="default"
+              intensity={36}
+              radius={theme.radii.pill}
+              padding={14}
+              onPress={() => {
+                void handleSignOut();
+              }}
+              disabled={isBusy}
+              accessibilityLabel="Keluar dari akun"
+            >
+              <View style={glassStyles.signOutRow}>
+                {signingOut ? (
+                  <ActivityIndicator color={theme.colors.glass.textPrimary} />
+                ) : (
+                  <>
+                    <Icon
+                      name="log-out-outline"
+                      size={19}
+                      color={theme.colors.glass.textPrimary}
+                    />
+                    <Text style={glassStyles.signOutText}>Keluar dari Akun</Text>
+                  </>
+                )}
+              </View>
+            </GlassPanel>
+
+            <View style={glassStyles.lowPriorityFooter}>
+              <Pressable
+                onPress={handleOpenDeleteModal}
+                disabled={!isOnline || isBusy}
+                accessibilityRole="button"
+                accessibilityLabel={dangerButtonA11y}
+                accessibilityState={{ disabled: !isOnline || isBusy }}
+                style={({ pressed }) => [
+                  glassStyles.deleteTextTrigger,
+                  pressed ? glassStyles.pressedOpacity : null,
+                  !isOnline || isBusy ? glassStyles.disabledOpacity : null,
+                ]}
+              >
+                <Icon
+                  name="trash-outline"
+                  size={15}
+                  color={theme.colors.glass.statusDangerAccent}
+                />
+                <Text style={glassStyles.deleteTextTriggerLabel}>
+                  {deleteTriggerLabel}
+                </Text>
+                <Icon
+                  name="chevron-forward"
+                  size={14}
+                  color={theme.colors.glass.statusDangerAccent}
+                />
+              </Pressable>
+
+              <Text style={glassStyles.appVersionText}>
+                Versi {APP_VERSION}
+              </Text>
+            </View>
+          </View>
+        </ScrollView>
+
+        {/* SNACKBAR SUKSES */}
+        {successMessage ? (
+          <View
+            pointerEvents="box-none"
+            style={[
+              glassStyles.snackbarFloating,
+              {
+                bottom: showTabClearance
+                  ? Math.max(insets.bottom, theme.spacing.md) +
+                    GLASS_TAB_BAR_HEIGHT +
+                    theme.spacing.md
+                  : Math.max(insets.bottom, theme.spacing.md) + theme.spacing.md,
+              },
+            ]}
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+          >
+            <View
+              style={[
+                glassStyles.snackbarPill,
+                reduceTransparency ? glassStyles.sheetSolid : null,
+              ]}
+            >
+              <Icon
+                name="checkmark-circle"
+                size={18}
+                color={theme.colors.glass.statusOpenDot}
+              />
+              <Text style={glassStyles.snackbarText}>{successMessage}</Text>
+              <Pressable
+                onPress={() => setSuccessMessage(null)}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Tutup notifikasi"
+                style={glassStyles.snackbarClose}
+              >
+                <Icon
+                  name="close"
+                  size={18}
+                  color={theme.colors.glass.textPrimary}
+                />
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        {/* LEMBAR KACA: UBAH NAMA TAMPILAN */}
+        <Modal
+          visible={showEditNameModal}
+          transparent
+          animationType={reduceMotion ? 'none' : 'fade'}
+          onRequestClose={() => {
+            if (!savingName) {
+              setShowEditNameModal(false);
+            }
+          }}
+        >
+          <KeyboardAvoidingView
+            style={glassStyles.sheetBackdrop}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          >
+            <Pressable
+              style={glassStyles.sheetDismissArea}
+              onPress={() => {
+                if (!savingName) {
+                  setShowEditNameModal(false);
+                }
+              }}
+              accessibilityLabel="Tutup lembar ubah nama"
+            />
+            <View
+              style={[
+                glassStyles.glassSheet,
+                reduceTransparency ? glassStyles.sheetSolid : null,
+                { paddingBottom: Math.max(insets.bottom, theme.spacing.lg) },
+              ]}
+            >
+              <View style={glassStyles.sheetHandle} />
+
+              <View style={glassStyles.sheetHeaderRow}>
+                <View style={glassStyles.sheetTitleWrap}>
+                  <View style={glassStyles.sheetMixedTitleRow}>
+                    <Text
+                      style={glassStyles.sheetTitleSans}
+                      accessibilityRole="header"
+                    >
+                      Ubah
+                    </Text>
+                    <Text style={glassStyles.sheetTitleSerif}>Nama</Text>
+                  </View>
+                  <Text style={glassStyles.sheetDesc}>
+                    Nama ini ditampilkan pada kartu profil serta saat antrean
+                    Anda dipanggil.
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => {
+                    if (!savingName) {
+                      setShowEditNameModal(false);
+                    }
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup"
+                  style={glassStyles.sheetCloseBtn}
+                >
+                  <Icon
+                    name="close"
+                    size={20}
+                    color={theme.colors.glass.textPrimary}
+                  />
+                </Pressable>
+              </View>
+
+              {editNameError ? (
+                <View
+                  style={glassStyles.sheetErrorBox}
+                  accessibilityLiveRegion="polite"
+                >
+                  <Icon
+                    name="alert-circle"
+                    size={16}
+                    color={theme.colors.glass.statusDangerAccent}
+                  />
+                  <Text style={glassStyles.sheetErrorText}>{editNameError}</Text>
+                </View>
+              ) : null}
+
+              <View style={glassStyles.darkFieldGroup}>
+                <Text style={glassStyles.darkFieldLabel}>Nama Tampilan</Text>
+                <View
+                  style={[
+                    glassStyles.darkFieldShell,
+                    editNameFocused ? glassStyles.darkFieldShellFocused : null,
+                    editNameError ? glassStyles.darkFieldShellError : null,
+                  ]}
+                >
+                  <Icon
+                    name="person-outline"
+                    size={18}
+                    color={
+                      editNameFocused
+                        ? theme.colors.glass.textPrimary
+                        : theme.colors.glass.textMuted
+                    }
+                  />
+                  <TextInput
+                    value={displayNameInput}
+                    onChangeText={setDisplayNameInput}
+                    onFocus={() => setEditNameFocused(true)}
+                    onBlur={() => setEditNameFocused(false)}
+                    placeholder="Masukkan nama tampilan"
+                    placeholderTextColor={theme.colors.glass.textMuted}
+                    selectionColor={theme.colors.accent}
+                    cursorColor={theme.colors.glass.textPrimary}
+                    maxLength={50}
+                    autoCapitalize="words"
+                    editable={!savingName}
+                    accessibilityLabel="Kolom nama tampilan baru"
+                    style={glassStyles.darkTextInput}
+                  />
+                </View>
+              </View>
+
+              <View style={glassStyles.sheetActions}>
+                <Pressable
+                  onPress={() => {
+                    void handleSaveDisplayName();
+                  }}
+                  disabled={!canSaveName}
+                  accessibilityRole="button"
+                  accessibilityLabel="Simpan perubahan nama tampilan"
+                  accessibilityState={{
+                    disabled: !canSaveName,
+                    busy: savingName,
+                  }}
+                  style={({ pressed }) => [
+                    glassStyles.whitePillBtn,
+                    pressed ? glassStyles.pressedOpacity : null,
+                    !canSaveName && !savingName
+                      ? glassStyles.disabledOpacity
+                      : null,
+                  ]}
+                >
+                  {savingName ? (
+                    <ActivityIndicator color={theme.colors.glass.ctaText} />
+                  ) : (
+                    <>
+                      <Icon
+                        name="checkmark-circle-outline"
+                        size={18}
+                        color={theme.colors.glass.ctaText}
+                      />
+                      <Text style={glassStyles.whitePillBtnText}>
+                        Simpan Nama
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setShowEditNameModal(false)}
+                  disabled={savingName}
+                  accessibilityRole="button"
+                  accessibilityLabel="Batalkan perubahan nama tampilan"
+                  style={({ pressed }) => [
+                    glassStyles.sheetCancelBtn,
+                    pressed ? glassStyles.pressedOpacity : null,
+                  ]}
+                >
+                  <Text style={glassStyles.sheetCancelText}>Batal</Text>
+                </Pressable>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
+
+        {/* LEMBAR KACA: KEAMANAN & LOGIN */}
+        <Modal
+          visible={showSecurityModal}
+          transparent
+          animationType={reduceMotion ? 'none' : 'fade'}
+          onRequestClose={() => {
+            if (!savingPassword) {
+              setShowSecurityModal(false);
+            }
+          }}
+        >
+          <KeyboardAvoidingView
+            style={glassStyles.sheetBackdrop}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          >
+            <Pressable
+              style={glassStyles.sheetDismissArea}
+              onPress={() => {
+                if (!savingPassword) {
+                  setShowSecurityModal(false);
+                }
+              }}
+              accessibilityLabel="Tutup lembar keamanan dan login"
+            />
+            <View
+              style={[
+                glassStyles.glassSheet,
+                reduceTransparency ? glassStyles.sheetSolid : null,
+                { paddingBottom: Math.max(insets.bottom, theme.spacing.lg) },
+              ]}
+            >
+              <View style={glassStyles.sheetHandle} />
+
+              <View style={glassStyles.sheetHeaderRow}>
+                <View style={glassStyles.sheetTitleWrap}>
+                  <View style={glassStyles.sheetMixedTitleRow}>
+                    <Text
+                      style={glassStyles.sheetTitleSans}
+                      accessibilityRole="header"
+                    >
+                      Keamanan &amp;
+                    </Text>
+                    <Text style={glassStyles.sheetTitleSerif}>Login</Text>
+                  </View>
+                  <Text style={glassStyles.sheetDesc}>
+                    Ringkasan metode masuk dan keamanan akses akun Anda.
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => {
+                    if (!savingPassword) {
+                      setShowSecurityModal(false);
+                    }
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup"
+                  style={glassStyles.sheetCloseBtn}
+                >
+                  <Icon
+                    name="close"
+                    size={20}
+                    color={theme.colors.glass.textPrimary}
+                  />
+                </Pressable>
+              </View>
+
+              {/* Ringkasan Identitas Login */}
+              <View style={glassStyles.securitySummaryBox}>
+                <View
+                  style={[
+                    glassStyles.securityInfoRow,
+                    glassStyles.menuRowDivider,
+                  ]}
+                >
+                  <Text style={glassStyles.securityInfoLabel}>Email Akun</Text>
+                  <View style={glassStyles.securityEmailCol}>
+                    <Text
+                      style={glassStyles.securityInfoValue}
+                      numberOfLines={1}
+                    >
+                      {accountEmail || 'Tidak tersedia'}
+                    </Text>
+                    {isEmailVerified ? (
+                      <View style={glassStyles.verifiedPill}>
+                        <View style={glassStyles.verifiedDot} />
+                        <Text style={glassStyles.verifiedPillText}>
+                          Terverifikasi
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+
+                <View
+                  style={[
+                    glassStyles.securityInfoRow,
+                    glassStyles.menuRowDivider,
+                  ]}
+                >
+                  <Text style={glassStyles.securityInfoLabel}>
+                    Metode Masuk
+                  </Text>
+                  <View style={glassStyles.securityMethodBadge}>
+                    <Icon
+                      name={loginSummary.icon}
+                      size={14}
+                      color={theme.colors.glass.textPrimary}
+                    />
+                    <Text style={glassStyles.securityInfoValue}>
+                      {loginSummary.methodLabel}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={glassStyles.securityInfoRow}>
+                  <Text style={glassStyles.securityInfoLabel}>Status Sesi</Text>
+                  <View style={glassStyles.securityMethodBadge}>
+                    <View style={glassStyles.verifiedDot} />
+                    <Text style={glassStyles.securityInfoValue}>
+                      Aktif di perangkat ini
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              {passwordError ? (
+                <View
+                  style={glassStyles.sheetErrorBox}
+                  accessibilityLiveRegion="polite"
+                >
+                  <Icon
+                    name="alert-circle"
+                    size={16}
+                    color={theme.colors.glass.statusDangerAccent}
+                  />
+                  <Text style={glassStyles.sheetErrorText}>{passwordError}</Text>
+                </View>
+              ) : null}
+
+              {loginSummary.canChangePassword ? (
+                showPasswordForm ? (
+                  <>
+                    <View style={glassStyles.darkFieldGroupCompact}>
+                      <Text style={glassStyles.darkFieldLabel}>
+                        Kata Sandi Baru
+                      </Text>
+                      <View
+                        style={[
+                          glassStyles.darkFieldShell,
+                          newPassFocused
+                            ? glassStyles.darkFieldShellFocused
+                            : null,
+                          passwordError
+                            ? glassStyles.darkFieldShellError
+                            : null,
+                        ]}
+                      >
+                        <Icon
+                          name="lock-closed-outline"
+                          size={18}
+                          color={
+                            newPassFocused
+                              ? theme.colors.glass.textPrimary
+                              : theme.colors.glass.textMuted
+                          }
+                        />
+                        <TextInput
+                          value={newPasswordInput}
+                          onChangeText={setNewPasswordInput}
+                          onFocus={() => setNewPassFocused(true)}
+                          onBlur={() => setNewPassFocused(false)}
+                          placeholder="Minimal 8 karakter"
+                          placeholderTextColor={theme.colors.glass.textMuted}
+                          selectionColor={theme.colors.accent}
+                          cursorColor={theme.colors.glass.textPrimary}
+                          secureTextEntry={!showNewPassword}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          editable={!savingPassword}
+                          accessibilityLabel="Kolom kata sandi baru"
+                          style={glassStyles.darkTextInput}
+                        />
+                        <Pressable
+                          onPress={() => setShowNewPassword((prev) => !prev)}
+                          hitSlop={8}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            showNewPassword
+                              ? 'Sembunyikan kata sandi baru'
+                              : 'Tampilkan kata sandi baru'
+                          }
+                        >
+                          <Icon
+                            name={
+                              showNewPassword
+                                ? 'eye-off-outline'
+                                : 'eye-outline'
+                            }
+                            size={18}
+                            color={theme.colors.glass.textMuted}
+                          />
+                        </Pressable>
+                      </View>
+                    </View>
+
+                    <View style={glassStyles.darkFieldGroup}>
+                      <Text style={glassStyles.darkFieldLabel}>
+                        Ulangi Kata Sandi Baru
+                      </Text>
+                      <View
+                        style={[
+                          glassStyles.darkFieldShell,
+                          confirmPassFocused
+                            ? glassStyles.darkFieldShellFocused
+                            : null,
+                          passwordError
+                            ? glassStyles.darkFieldShellError
+                            : null,
+                        ]}
+                      >
+                        <Icon
+                          name="checkmark-circle-outline"
+                          size={18}
+                          color={
+                            confirmPassFocused
+                              ? theme.colors.glass.textPrimary
+                              : theme.colors.glass.textMuted
+                          }
+                        />
+                        <TextInput
+                          value={confirmPasswordInput}
+                          onChangeText={setConfirmPasswordInput}
+                          onFocus={() => setConfirmPassFocused(true)}
+                          onBlur={() => setConfirmPassFocused(false)}
+                          placeholder="Masukkan ulang kata sandi baru"
+                          placeholderTextColor={theme.colors.glass.textMuted}
+                          selectionColor={theme.colors.accent}
+                          cursorColor={theme.colors.glass.textPrimary}
+                          secureTextEntry={!showConfirmPassword}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          editable={!savingPassword}
+                          accessibilityLabel="Kolom konfirmasi kata sandi baru"
+                          style={glassStyles.darkTextInput}
+                        />
+                        <Pressable
+                          onPress={() =>
+                            setShowConfirmPassword((prev) => !prev)
+                          }
+                          hitSlop={8}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            showConfirmPassword
+                              ? 'Sembunyikan konfirmasi kata sandi'
+                              : 'Tampilkan konfirmasi kata sandi'
+                          }
+                        >
+                          <Icon
+                            name={
+                              showConfirmPassword
+                                ? 'eye-off-outline'
+                                : 'eye-outline'
+                            }
+                            size={18}
+                            color={theme.colors.glass.textMuted}
+                          />
+                        </Pressable>
+                      </View>
+                    </View>
+
+                    <View style={glassStyles.sheetActions}>
+                      <Pressable
+                        onPress={() => {
+                          void handleSavePassword();
+                        }}
+                        disabled={!canSavePassword}
+                        accessibilityRole="button"
+                        accessibilityLabel="Simpan kata sandi baru"
+                        accessibilityState={{
+                          disabled: !canSavePassword,
+                          busy: savingPassword,
+                        }}
+                        style={({ pressed }) => [
+                          glassStyles.whitePillBtn,
+                          pressed ? glassStyles.pressedOpacity : null,
+                          !canSavePassword && !savingPassword
+                            ? glassStyles.disabledOpacity
+                            : null,
+                        ]}
+                      >
+                        {savingPassword ? (
+                          <ActivityIndicator
+                            color={theme.colors.glass.ctaText}
+                          />
+                        ) : (
+                          <>
+                            <Icon
+                              name="shield-checkmark-outline"
+                              size={18}
+                              color={theme.colors.glass.ctaText}
+                            />
+                            <Text style={glassStyles.whitePillBtnText}>
+                              Simpan Kata Sandi
+                            </Text>
+                          </>
+                        )}
+                      </Pressable>
+
+                      <Pressable
+                        onPress={() => {
+                          setShowPasswordForm(false);
+                          setPasswordError(null);
+                        }}
+                        disabled={savingPassword}
+                        accessibilityRole="button"
+                        accessibilityLabel="Batalkan ubah kata sandi"
+                        style={({ pressed }) => [
+                          glassStyles.sheetCancelBtn,
+                          pressed ? glassStyles.pressedOpacity : null,
+                        ]}
+                      >
+                        <Text style={glassStyles.sheetCancelText}>Batal</Text>
+                      </Pressable>
+                    </View>
+                  </>
+                ) : (
+                  <View style={glassStyles.sheetActions}>
+                    <Pressable
+                      onPress={() => {
+                        setPasswordError(null);
+                        setShowPasswordForm(true);
+                      }}
+                      disabled={!isOnline}
+                      accessibilityRole="button"
+                      accessibilityLabel="Ubah kata sandi akun"
+                      accessibilityState={{ disabled: !isOnline }}
+                      style={({ pressed }) => [
+                        glassStyles.whitePillBtn,
+                        pressed ? glassStyles.pressedOpacity : null,
+                        !isOnline ? glassStyles.disabledOpacity : null,
+                      ]}
+                    >
+                      <Icon
+                        name="key-outline"
+                        size={18}
+                        color={theme.colors.glass.ctaText}
+                      />
+                      <Text style={glassStyles.whitePillBtnText}>
+                        Ubah Kata Sandi
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => setShowSecurityModal(false)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Tutup lembar keamanan"
+                      style={({ pressed }) => [
+                        glassStyles.sheetCancelBtn,
+                        pressed ? glassStyles.pressedOpacity : null,
+                      ]}
+                    >
+                      <Text style={glassStyles.sheetCancelText}>Tutup</Text>
+                    </Pressable>
+                  </View>
+                )
+              ) : (
+                <View style={glassStyles.sheetActions}>
+                  <Text style={glassStyles.oauthHintText}>
+                    Keamanan kata sandi dikelola langsung oleh penyedia akun{' '}
+                    {loginSummary.methodLabel} Anda.
+                  </Text>
+                  <Pressable
+                    onPress={() => setShowSecurityModal(false)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Tutup lembar keamanan"
+                    style={({ pressed }) => [
+                      glassStyles.whitePillBtn,
+                      pressed ? glassStyles.pressedOpacity : null,
+                    ]}
+                  >
+                    <Text style={glassStyles.whitePillBtnText}>Mengerti</Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
+
+        {/* LEMBAR KACA: KONFIRMASI HAPUS AKUN (DETAIL PERINGATAN + KETIK HAPUS) */}
+        <Modal
+          visible={showDeleteModal}
+          transparent
+          animationType={reduceMotion ? 'none' : 'fade'}
+          onRequestClose={() => {
+            if (!deleting) {
+              setShowDeleteModal(false);
+            }
+          }}
+        >
+          <KeyboardAvoidingView
+            style={glassStyles.sheetBackdrop}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          >
+            <Pressable
+              style={glassStyles.sheetDismissArea}
+              onPress={() => {
+                if (!deleting) {
+                  setShowDeleteModal(false);
+                }
+              }}
+              accessibilityLabel="Tutup lembar konfirmasi hapus akun"
+            />
+            <View
+              style={[
+                glassStyles.glassSheet,
+                glassStyles.glassSheetDanger,
+                reduceTransparency ? glassStyles.sheetSolid : null,
+                { paddingBottom: Math.max(insets.bottom, theme.spacing.lg) },
+              ]}
+            >
+              <View style={glassStyles.sheetHandle} />
+
+              <View style={glassStyles.sheetHeaderRow}>
+                <View style={glassStyles.sheetTitleWrap}>
+                  <Text
+                    style={glassStyles.sheetDeleteTitle}
+                    accessibilityRole="header"
+                  >
+                    {modalDeleteTitle}
+                  </Text>
+                  <Text style={glassStyles.sheetDesc}>
+                    {modalDeleteDescription}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => {
+                    if (!deleting) {
+                      setShowDeleteModal(false);
+                    }
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup"
+                  style={glassStyles.sheetCloseBtn}
+                >
+                  <Icon
+                    name="close"
+                    size={20}
+                    color={theme.colors.glass.textPrimary}
+                  />
+                </Pressable>
+              </View>
+
+              {/* Detail peringatan penghapusan yang dipindahkan ke dalam bottom sheet */}
+              <View style={glassStyles.sheetDangerCallout}>
+                <View style={glassStyles.sheetDangerCalloutHeader}>
+                  <Icon
+                    name="warning-outline"
+                    size={16}
+                    color={theme.colors.glass.statusDangerAccent}
+                  />
+                  <Text style={glassStyles.sheetDangerCalloutTitle}>
+                    {dangerTitle}
+                  </Text>
+                </View>
+                <Text style={glassStyles.sheetDangerCalloutDesc}>
+                  {dangerDescription}
+                </Text>
+              </View>
+
+              <Text style={glassStyles.sheetInstruction}>
+                Ketik <Text style={glassStyles.sheetKeyword}>HAPUS</Text> dengan
+                huruf kapital di bawah ini untuk mengonfirmasi:
+              </Text>
+
+              {deleteError ? (
+                <View
+                  style={glassStyles.sheetErrorBox}
+                  accessibilityLiveRegion="polite"
+                >
+                  <Icon
+                    name="alert-circle"
+                    size={16}
+                    color={theme.colors.glass.statusDangerAccent}
+                  />
+                  <Text style={glassStyles.sheetErrorText}>{deleteError}</Text>
+                </View>
+              ) : null}
+
+              <View style={glassStyles.darkFieldGroup}>
+                <View
+                  style={[
+                    glassStyles.darkFieldShell,
+                    confirmFocused ? glassStyles.darkFieldShellFocused : null,
+                    deleteError ? glassStyles.darkFieldShellError : null,
+                  ]}
+                >
+                  <TextInput
+                    value={confirmText}
+                    onChangeText={setConfirmText}
+                    onFocus={() => setConfirmFocused(true)}
+                    onBlur={() => setConfirmFocused(false)}
+                    placeholder="Ketik HAPUS"
+                    placeholderTextColor={theme.colors.glass.textMuted}
+                    selectionColor={theme.colors.glass.statusDangerAccent}
+                    cursorColor={theme.colors.glass.textPrimary}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    editable={!deleting}
+                    accessibilityLabel="Kolom konfirmasi ketik HAPUS"
+                    style={glassStyles.darkTextInput}
+                  />
+                </View>
+              </View>
+
+              <View style={glassStyles.sheetActions}>
+                <Pressable
+                  onPress={() => {
+                    void handleConfirmDeleteAccount();
+                  }}
+                  disabled={!canConfirmDelete}
+                  accessibilityRole="button"
+                  accessibilityLabel="Konfirmasi hapus akun permanen"
+                  accessibilityState={{
+                    disabled: !canConfirmDelete,
+                    busy: deleting,
+                  }}
+                  style={({ pressed }) => [
+                    glassStyles.dangerPillBtn,
+                    glassStyles.dangerPillBtnLg,
+                    pressed ? glassStyles.pressedOpacity : null,
+                    !canConfirmDelete && !deleting
+                      ? glassStyles.disabledOpacity
+                      : null,
+                  ]}
+                >
+                  {deleting ? (
+                    <ActivityIndicator
+                      color={theme.colors.glass.statusDangerText}
+                    />
+                  ) : (
+                    <>
+                      <Icon
+                        name="trash-outline"
+                        size={18}
+                        color={theme.colors.glass.statusDangerText}
+                      />
+                      <Text style={glassStyles.dangerPillText}>
+                        Hapus Akun Selamanya
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setShowDeleteModal(false)}
+                  disabled={deleting}
+                  accessibilityRole="button"
+                  accessibilityLabel="Batalkan penghapusan akun"
+                  style={({ pressed }) => [
+                    glassStyles.sheetCancelBtn,
+                    pressed ? glassStyles.pressedOpacity : null,
+                  ]}
+                >
+                  <Text style={glassStyles.sheetCancelText}>Batal</Text>
+                </Pressable>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
+      </View>
+    );
+  }
+
+  /* ========================================================================
+   * VARIAN LIGHT STANDAR (SISI PELANGGAN — TIDAK BERUBAH)
+   * ====================================================================== */
   if (isLoading) {
     return (
       <Screen
@@ -509,6 +1867,643 @@ export function ProfileScreenContent({
     </Screen>
   );
 }
+
+const glassStyles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: theme.colors.glass.backdropDeep,
+  },
+  flex: {
+    flex: 1,
+  },
+  pressedOpacity: {
+    opacity: 0.8,
+  },
+  disabledOpacity: {
+    opacity: 0.45,
+  },
+  skeletonWrap: {
+    flex: 1,
+    paddingHorizontal: theme.spacing.screen,
+    gap: theme.spacing.lg,
+  },
+  skeletonTitle: {
+    width: '45%',
+    height: 30,
+    borderRadius: theme.radii.sm,
+    backgroundColor: theme.colors.glass.surfaceElevated,
+  },
+  skeletonIdentity: {
+    width: '100%',
+    height: 108,
+    borderRadius: 24,
+    backgroundColor: theme.colors.glass.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.border,
+  },
+  skeletonMenu: {
+    width: '100%',
+    height: 132,
+    borderRadius: 22,
+    backgroundColor: theme.colors.glass.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.border,
+  },
+  errorScreenWrap: {
+    flex: 1,
+    paddingHorizontal: theme.spacing.screen,
+    justifyContent: 'center',
+    gap: theme.spacing.lg,
+  },
+  errorCardBody: {
+    alignItems: 'center',
+    gap: theme.spacing.md,
+  },
+  errorIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.statusDangerBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusDangerBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorTitle: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 19,
+    color: theme.colors.glass.textPrimary,
+    textAlign: 'center',
+  },
+  errorDesc: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.glass.textSecondary,
+    textAlign: 'center',
+  },
+  scrollContent: {
+    paddingHorizontal: theme.spacing.screen,
+    gap: theme.spacing.lg,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+  },
+  headerTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  backBtnGlass: {
+    width: 48,
+    height: 48,
+  },
+  backBtnContent: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mixedTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+  },
+  pageTitleSans: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 24,
+    lineHeight: 32,
+    color: theme.colors.glass.textPrimary,
+  },
+  pageTitleSerif: {
+    fontFamily: theme.fonts.serifItalic,
+    fontSize: 31,
+    lineHeight: 34,
+    color: theme.colors.glass.textPrimary,
+    paddingRight: 2,
+  },
+  pageSubtitle: {
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.glass.textSecondary,
+  },
+  errorBannerBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.glass.statusDangerBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusDangerBorder,
+    borderRadius: theme.radii.tile,
+    paddingHorizontal: theme.spacing.md + 2,
+    paddingVertical: theme.spacing.md,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.glass.statusDangerText,
+  },
+  identityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  avatarGlassCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.statusCobaltBg,
+    borderWidth: 1.5,
+    borderColor: theme.colors.glass.borderHighlight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInitials: {
+    fontFamily: theme.fonts.sansExtraBold,
+    fontSize: 21,
+    color: theme.colors.glass.textPrimary,
+  },
+  identityCenter: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'flex-start',
+    gap: 2,
+  },
+  displayNameSerif: {
+    fontFamily: theme.fonts.serifItalic,
+    fontSize: 25,
+    lineHeight: 29,
+    color: theme.colors.glass.textPrimary,
+    paddingRight: 2,
+  },
+  identityEmail: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.glass.textSecondary,
+  },
+  roleGlassPill: {
+    marginTop: 6,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: theme.colors.glass.statusCobaltBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusCobaltBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: theme.radii.pill,
+  },
+  roleGlassText: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 11,
+    lineHeight: 14,
+    color: theme.colors.glass.textPrimary,
+  },
+  editIconHitbox: {
+    width: theme.sizes.touchMin,
+    height: theme.sizes.touchMin,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -4,
+  },
+  editIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.borderHighlight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuSection: {
+    gap: theme.spacing.sm,
+  },
+  sectionLabel: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 11,
+    lineHeight: 16,
+    letterSpacing: 1.1,
+    color: theme.colors.glass.textMuted,
+    paddingHorizontal: 4,
+  },
+  menuRow: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
+  },
+  menuRowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.glass.divider,
+  },
+  menuRowPressed: {
+    backgroundColor: theme.colors.glass.surfacePressed,
+  },
+  menuIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuTexts: {
+    flex: 1,
+    gap: 2,
+  },
+  menuTitle: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 15,
+    color: theme.colors.glass.textPrimary,
+  },
+  menuSubtitle: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: theme.colors.glass.textSecondary,
+  },
+  sessionFooterSection: {
+    marginTop: theme.spacing.sm,
+  },
+  signOutRow: {
+    minHeight: 26,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+  },
+  signOutText: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 15,
+    color: theme.colors.glass.textPrimary,
+  },
+  lowPriorityFooter: {
+    marginTop: theme.spacing.xl,
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+  },
+  deleteTextTrigger: {
+    minHeight: theme.sizes.touchMin,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: theme.spacing.md,
+  },
+  deleteTextTriggerLabel: {
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.glass.statusDangerAccent,
+  },
+  appVersionText: {
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.glass.textMuted,
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+  },
+  dangerPillBtn: {
+    minHeight: theme.sizes.touchMin,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.statusDangerBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusDangerBorder,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.lg,
+  },
+  dangerPillBtnLg: {
+    minHeight: 54,
+  },
+  dangerPillText: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 14,
+    color: theme.colors.glass.statusDangerText,
+  },
+  whitePillBtn: {
+    minHeight: 54,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.ctaSurface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.xl,
+  },
+  whitePillBtnText: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 15,
+    color: theme.colors.glass.ctaText,
+  },
+  snackbarFloating: {
+    position: 'absolute',
+    left: theme.spacing.screen,
+    right: theme.spacing.screen,
+  },
+  snackbarPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm + 2,
+    backgroundColor: theme.colors.glass.tabBarSurface,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.borderHighlight,
+    borderRadius: theme.radii.button,
+    paddingLeft: theme.spacing.lg,
+    paddingRight: theme.spacing.sm,
+    paddingVertical: theme.spacing.sm + 2,
+    ...theme.shadows.raised,
+  },
+  snackbarText: {
+    flex: 1,
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.glass.textPrimary,
+  },
+  snackbarClose: {
+    width: 36,
+    height: 36,
+    borderRadius: theme.radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: theme.colors.overlay,
+    justifyContent: 'flex-end',
+  },
+  sheetDismissArea: {
+    flex: 1,
+  },
+  glassSheet: {
+    backgroundColor: theme.colors.glass.tabBarSurface,
+    borderTopLeftRadius: theme.radii.sheet,
+    borderTopRightRadius: theme.radii.sheet,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: theme.colors.glass.borderHighlight,
+    paddingHorizontal: theme.spacing.screen,
+    paddingTop: theme.spacing.md,
+    ...theme.shadows.raised,
+  },
+  glassSheetDanger: {
+    borderColor: theme.colors.glass.statusDangerBorder,
+  },
+  sheetSolid: {
+    backgroundColor: theme.colors.glass.surfaceSolid,
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 38,
+    height: 4,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.borderHighlight,
+    marginBottom: theme.spacing.lg,
+  },
+  sheetHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: theme.spacing.md,
+    marginBottom: theme.spacing.md,
+  },
+  sheetTitleWrap: {
+    flex: 1,
+    gap: 4,
+  },
+  sheetMixedTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+  },
+  sheetTitleSans: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 20,
+    lineHeight: 26,
+    color: theme.colors.glass.textPrimary,
+  },
+  sheetTitleSerif: {
+    fontFamily: theme.fonts.serifItalic,
+    fontSize: 25,
+    lineHeight: 28,
+    color: theme.colors.glass.textPrimary,
+    paddingRight: 2,
+  },
+  sheetDeleteTitle: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 19,
+    lineHeight: 25,
+    color: theme.colors.glass.statusDangerText,
+  },
+  sheetDesc: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.glass.textSecondary,
+  },
+  sheetCloseBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  securitySummaryBox: {
+    backgroundColor: theme.colors.glass.surfaceMuted,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.border,
+    borderRadius: theme.radii.tile,
+    marginBottom: theme.spacing.lg,
+    overflow: 'hidden',
+  },
+  securityInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.md,
+    paddingHorizontal: theme.spacing.md + 2,
+    paddingVertical: theme.spacing.md,
+  },
+  securityInfoLabel: {
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 12,
+    color: theme.colors.glass.textMuted,
+  },
+  securityEmailCol: {
+    flex: 1,
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  securityInfoValue: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 13,
+    color: theme.colors.glass.textPrimary,
+  },
+  securityMethodBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  verifiedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: theme.colors.glass.statusOpenBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusOpenBorder,
+    borderRadius: theme.radii.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  verifiedDot: {
+    width: 6,
+    height: 6,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.statusOpenDot,
+  },
+  verifiedPillText: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 10,
+    color: theme.colors.glass.textPrimary,
+  },
+  oauthHintText: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.glass.textSecondary,
+    textAlign: 'center',
+    marginBottom: theme.spacing.sm,
+  },
+  sheetDangerCallout: {
+    backgroundColor: theme.colors.glass.statusDangerBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusDangerBorder,
+    borderRadius: theme.radii.tile,
+    padding: theme.spacing.md,
+    gap: 6,
+    marginBottom: theme.spacing.md,
+  },
+  sheetDangerCalloutHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  sheetDangerCalloutTitle: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 13,
+    color: theme.colors.glass.statusDangerText,
+    flex: 1,
+  },
+  sheetDangerCalloutDesc: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 12,
+    lineHeight: 18,
+    color: theme.colors.glass.textSecondary,
+  },
+  sheetInstruction: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.glass.textPrimary,
+    marginBottom: theme.spacing.sm,
+  },
+  sheetKeyword: {
+    fontFamily: theme.fonts.sansBold,
+    color: theme.colors.glass.statusDangerText,
+  },
+  sheetErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.glass.statusDangerBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusDangerBorder,
+    borderRadius: theme.radii.input,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm + 2,
+    marginBottom: theme.spacing.md,
+  },
+  sheetErrorText: {
+    flex: 1,
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.glass.statusDangerText,
+  },
+  darkFieldGroup: {
+    gap: 6,
+    marginBottom: theme.spacing.lg,
+  },
+  darkFieldGroupCompact: {
+    gap: 6,
+    marginBottom: theme.spacing.md,
+  },
+  darkFieldLabel: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 13,
+    color: theme.colors.glass.textPrimary,
+  },
+  darkFieldShell: {
+    minHeight: theme.sizes.inputHeight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm + 2,
+    backgroundColor: theme.colors.glass.surfaceMuted,
+    borderRadius: theme.radii.input,
+    borderWidth: 1.5,
+    borderColor: theme.colors.glass.border,
+    paddingHorizontal: theme.spacing.md + 2,
+  },
+  darkFieldShellFocused: {
+    borderColor: theme.colors.glass.borderHighlight,
+    backgroundColor: theme.colors.glass.surfaceElevated,
+  },
+  darkFieldShellError: {
+    borderColor: theme.colors.glass.statusDangerAccent,
+  },
+  darkTextInput: {
+    flex: 1,
+    minHeight: theme.sizes.inputHeight - 4,
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: theme.colors.glass.textPrimary,
+    paddingVertical: 0,
+  },
+  sheetActions: {
+    gap: theme.spacing.sm,
+  },
+  sheetCancelBtn: {
+    minHeight: theme.sizes.touchMin,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: theme.radii.pill,
+  },
+  sheetCancelText: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 14,
+    color: theme.colors.glass.textSecondary,
+  },
+});
 
 const styles = StyleSheet.create({
   skeletonCard: {
