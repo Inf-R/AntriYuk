@@ -1,12 +1,17 @@
-import React, { ComponentRef, useRef, useState } from 'react';
+import React, { ComponentRef, useEffect, useRef, useState } from 'react';
 import {
-  Pressable,
+  Animated,
+  Easing,
+  LayoutChangeEvent,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { useIsFocused } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useMyBusiness } from '@/hooks/useMyBusiness';
@@ -22,6 +27,7 @@ import { OfflineBanner } from '@/components/OfflineBanner';
 import { getFriendlyErrorMessage } from '@/lib/errors';
 import { theme } from '@/lib/theme';
 import {
+  AnimatedPopIn,
   type ChartLegendEntry,
   GLASS_TAB_BAR_HEIGHT,
   GlassAmbientBackdrop,
@@ -29,11 +35,61 @@ import {
   Icon,
   MultiSeriesBarChart,
   type MultiSeriesBarItem,
+  PressableScale,
   TrendLineChart,
   type TrendLinePoint,
+  useReducedMotion,
 } from '@/components/ui';
 
 type TrendViewMode = 'detail' | 'compact';
+
+const EXP_OUT = Easing.bezier(0.16, 1, 0.3, 1);
+
+/**
+ * Menghitung naik angka KPI dari 0 ke nilai target secara halus (cubic ease-out)
+ * setiap kali kunci animasi berubah; langsung menampilkan target bila Reduce Motion aktif.
+ */
+function useCountUp(
+  target: number,
+  replayKey: string,
+  reduceMotion: boolean,
+  durationMs = 520
+): number {
+  const [display, setDisplay] = useState<number>(reduceMotion ? target : 0);
+
+  useEffect(() => {
+    if (reduceMotion || target <= 0) {
+      setDisplay(target);
+      return;
+    }
+
+    let frameId = 0;
+    const startTime = Date.now();
+    setDisplay(0);
+
+    const step = () => {
+      const elapsed = Date.now() - startTime;
+      const progress = Math.min(1, elapsed / durationMs);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const nextVal = Math.round(target * eased);
+      setDisplay(nextVal);
+      if (progress < 1) {
+        frameId = requestAnimationFrame(step);
+      } else {
+        setDisplay(target);
+      }
+    };
+
+    frameId = requestAnimationFrame(step);
+    return () => {
+      if (frameId) {
+        cancelAnimationFrame(frameId);
+      }
+    };
+  }, [durationMs, reduceMotion, replayKey, target]);
+
+  return display;
+}
 
 function formatShortDateWib(dateStr: string): string {
   const parts = dateStr.split('-');
@@ -45,12 +101,95 @@ function formatShortDateWib(dateStr: string): string {
 
 export default function RingkasanPemilikScreen() {
   const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
   const backdropRef = useRef<ComponentRef<typeof View> | null>(null);
+  const reduceMotion = useReducedMotion();
   const todayWib = getTodayWibDateString();
   const yesterdayWib = shiftWibDateString(todayWib, -1);
 
   const [selectedDate, setSelectedDate] = useState<string>(todayWib);
   const [trendMode, setTrendMode] = useState<TrendViewMode>('detail');
+  const [focusCycle, setFocusCycle] = useState<number>(0);
+  const [trendScrollTick, setTrendScrollTick] = useState<number>(0);
+  const prevFocusedRef = useRef<boolean>(isFocused);
+  const scrollViewHeightRef = useRef<number>(0);
+  const contentStackYRef = useRef<number>(0);
+  const trendCardRelYRef = useRef<number>(0);
+  const trendRevealedCycleRef = useRef<number>(-1);
+  const [segmentInnerWidth, setSegmentInnerWidth] = useState<number>(0);
+  const segmentSlideX = useRef(new Animated.Value(0)).current;
+  const hasMeasuredSegmentRef = useRef(false);
+  const [progressTrackWidth, setProgressTrackWidth] = useState<number>(0);
+  const progressReveal = useRef(
+    new Animated.Value(reduceMotion ? 1 : 0)
+  ).current;
+
+  useEffect(() => {
+    if (isFocused && !prevFocusedRef.current) {
+      trendRevealedCycleRef.current = -1;
+      setFocusCycle((c) => c + 1);
+    }
+    prevFocusedRef.current = isFocused;
+  }, [isFocused]);
+
+  const checkTrendVisibleOnScroll = (scrollY: number) => {
+    if (reduceMotion || trendRevealedCycleRef.current === focusCycle) {
+      return;
+    }
+    const viewportH = scrollViewHeightRef.current;
+    const trendAbsY = contentStackYRef.current + trendCardRelYRef.current;
+    if (viewportH <= 0 || trendAbsY <= 0) {
+      return;
+    }
+    if (scrollY + viewportH >= trendAbsY + 80) {
+      trendRevealedCycleRef.current = focusCycle;
+      if (scrollY > 24) {
+        setTrendScrollTick((t) => t + 1);
+      }
+    }
+  };
+
+  const handleScrollViewLayout = (e: LayoutChangeEvent) => {
+    scrollViewHeightRef.current = e.nativeEvent.layout.height;
+    checkTrendVisibleOnScroll(0);
+  };
+
+  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    checkTrendVisibleOnScroll(e.nativeEvent.contentOffset.y);
+  };
+
+  useEffect(() => {
+    if (segmentInnerWidth <= 0) {
+      return;
+    }
+    const targetX = trendMode === 'detail' ? 0 : segmentInnerWidth / 2;
+    if (!hasMeasuredSegmentRef.current || reduceMotion) {
+      hasMeasuredSegmentRef.current = true;
+      segmentSlideX.setValue(targetX);
+      return;
+    }
+    segmentSlideX.stopAnimation();
+    Animated.timing(segmentSlideX, {
+      toValue: targetX,
+      duration: 220,
+      easing: EXP_OUT,
+      useNativeDriver: true,
+    }).start();
+  }, [reduceMotion, segmentInnerWidth, segmentSlideX, trendMode]);
+
+  const handleSegmentedLayout = (e: LayoutChangeEvent) => {
+    const inner = Math.max(0, e.nativeEvent.layout.width - 8);
+    if (inner > 0 && Math.abs(inner - segmentInnerWidth) > 0.5) {
+      setSegmentInnerWidth(inner);
+    }
+  };
+
+  const handleProgressTrackLayout = (e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    if (w > 0 && Math.abs(w - progressTrackWidth) > 0.5) {
+      setProgressTrackWidth(w);
+    }
+  };
 
   const {
     data: business,
@@ -78,6 +217,50 @@ export default function RingkasanPemilikScreen() {
     isRefetching: weeklyRefetching,
     refetch: refetchWeekly,
   } = useOwnerWeeklyTrend(business?.id, selectedDate);
+
+  const totalCount = summary?.total ?? 0;
+  const doneCount = summary?.done ?? 0;
+  const doneRate =
+    totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+  const heroReplayKey = `${focusCycle}_${selectedDate}_${totalCount}_${doneRate}`;
+  const displayTotalCount = useCountUp(
+    totalCount,
+    heroReplayKey,
+    reduceMotion,
+    520
+  );
+  const displayDoneRate = useCountUp(
+    doneRate,
+    heroReplayKey,
+    reduceMotion,
+    540
+  );
+
+  useEffect(() => {
+    if (summaryLoading || businessLoading || totalCount <= 0) {
+      return;
+    }
+    if (reduceMotion) {
+      progressReveal.setValue(1);
+      return;
+    }
+    progressReveal.setValue(0);
+    const anim = Animated.timing(progressReveal, {
+      toValue: 1,
+      duration: 580,
+      easing: EXP_OUT,
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [
+    businessLoading,
+    heroReplayKey,
+    progressReveal,
+    reduceMotion,
+    summaryLoading,
+    totalCount,
+  ]);
 
   const isToday = selectedDate === todayWib;
   const isYesterday = selectedDate === yesterdayWib;
@@ -177,16 +360,14 @@ export default function RingkasanPemilikScreen() {
                   ? getFriendlyErrorMessage(businessError)
                   : 'Data usaha tidak ditemukan.'}
               </Text>
-              <Pressable
+              <PressableScale
                 onPress={() => {
                   void refetchBusiness();
                 }}
+                scaleTo={0.96}
                 accessibilityRole="button"
                 accessibilityLabel="Muat ulang data usaha"
-                style={({ pressed }) => [
-                  styles.whitePillBtn,
-                  pressed ? styles.pressedOpacity : null,
-                ]}
+                style={styles.whitePillBtn}
               >
                 <Icon
                   name="refresh-outline"
@@ -194,7 +375,7 @@ export default function RingkasanPemilikScreen() {
                   color={theme.colors.glass.ctaText}
                 />
                 <Text style={styles.whitePillBtnText}>Coba Lagi</Text>
-              </Pressable>
+              </PressableScale>
             </View>
           </GlassPanel>
         </View>
@@ -202,14 +383,18 @@ export default function RingkasanPemilikScreen() {
     );
   }
 
-  const totalCount = summary?.total ?? 0;
-  const doneCount = summary?.done ?? 0;
   const noShowCount = summary?.no_show ?? 0;
   const cancelledCount = summary?.cancelled ?? 0;
   const expiredCount = summary?.expired ?? 0;
   const isEmptyDay = totalCount === 0;
-  const doneRate =
-    totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+  const clampedDonePct = Math.max(0, Math.min(100, doneRate));
+  const targetProgressWidth = (progressTrackWidth * clampedDonePct) / 100;
+  const progressTranslateX = progressReveal.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-targetProgressWidth, 0],
+  });
+  const hourlyAnimationKey = `${focusCycle}_${selectedDate}`;
+  const trendAnimationKey = `${focusCycle}_${trendScrollTick}_${selectedDate}_${trendMode}`;
 
   const hasAvgService =
     summary?.avg_service_minutes !== null &&
@@ -363,6 +548,9 @@ export default function RingkasanPemilikScreen() {
 
       <ScrollView
         style={styles.flex}
+        onLayout={handleScrollViewLayout}
+        onScroll={handleScroll}
+        scrollEventThrottle={32}
         contentContainerStyle={[
           styles.scrollContent,
           {
@@ -409,15 +597,15 @@ export default function RingkasanPemilikScreen() {
             padding={5}
           >
             <View style={styles.datePillInner}>
-              <Pressable
+              <PressableScale
                 onPress={handlePrevDay}
                 disabled={isBusy}
+                scaleTo={0.9}
                 accessibilityRole="button"
                 accessibilityLabel="Tanggal sebelumnya"
                 accessibilityState={{ disabled: isBusy }}
-                style={({ pressed }) => [
+                style={[
                   styles.arrowGlassCircle,
-                  pressed && !isBusy ? styles.pressedOpacity : null,
                   isBusy ? styles.disabledOpacity : null,
                 ]}
               >
@@ -426,24 +614,30 @@ export default function RingkasanPemilikScreen() {
                   size={20}
                   color={theme.colors.glass.textPrimary}
                 />
-              </Pressable>
+              </PressableScale>
 
-              <View style={styles.dateCenter}>
+              <AnimatedPopIn
+                triggerKey={selectedDate}
+                offsetY={4}
+                fromScale={0.97}
+                duration={170}
+                style={styles.dateCenter}
+              >
                 <Text style={styles.dateLabelText} numberOfLines={1}>
                   {formatWibDateLabel(selectedDate)}
                 </Text>
                 <Text style={styles.dateSubText}>{dateSubTag}</Text>
-              </View>
+              </AnimatedPopIn>
 
-              <Pressable
+              <PressableScale
                 onPress={handleNextDay}
                 disabled={isBusy || isToday}
+                scaleTo={0.9}
                 accessibilityRole="button"
                 accessibilityLabel="Tanggal berikutnya"
                 accessibilityState={{ disabled: isBusy || isToday }}
-                style={({ pressed }) => [
+                style={[
                   styles.arrowGlassCircle,
-                  pressed && !isBusy && !isToday ? styles.pressedOpacity : null,
                   isBusy || isToday ? styles.disabledOpacity : null,
                 ]}
               >
@@ -452,13 +646,13 @@ export default function RingkasanPemilikScreen() {
                   size={20}
                   color={theme.colors.glass.textPrimary}
                 />
-              </Pressable>
+              </PressableScale>
             </View>
           </GlassPanel>
 
           {!isToday ? (
             <View style={styles.resetRow}>
-              <Pressable
+              <PressableScale
                 onPress={() => {
                   if (!isBusy) {
                     setSelectedDate(todayWib);
@@ -466,11 +660,11 @@ export default function RingkasanPemilikScreen() {
                 }}
                 disabled={isBusy}
                 hitSlop={6}
+                scaleTo={0.95}
                 accessibilityRole="button"
                 accessibilityLabel="Kembali ke Hari Ini"
-                style={({ pressed }) => [
+                style={[
                   styles.resetTodayPill,
-                  pressed ? styles.pressedOpacity : null,
                   isBusy ? styles.disabledOpacity : null,
                 ]}
               >
@@ -480,7 +674,7 @@ export default function RingkasanPemilikScreen() {
                   color={theme.colors.glass.ctaText}
                 />
                 <Text style={styles.resetTodayText}>Kembali ke Hari Ini</Text>
-              </Pressable>
+              </PressableScale>
             </View>
           ) : null}
         </View>
@@ -523,16 +717,14 @@ export default function RingkasanPemilikScreen() {
               <Text style={styles.errorDesc}>
                 {getFriendlyErrorMessage(summaryError)}
               </Text>
-              <Pressable
+              <PressableScale
                 onPress={() => {
                   void handleRefreshAll();
                 }}
+                scaleTo={0.96}
                 accessibilityRole="button"
                 accessibilityLabel="Coba lagi memuat ringkasan"
-                style={({ pressed }) => [
-                  styles.whitePillBtn,
-                  pressed ? styles.pressedOpacity : null,
-                ]}
+                style={styles.whitePillBtn}
               >
                 <Icon
                   name="refresh-outline"
@@ -540,11 +732,17 @@ export default function RingkasanPemilikScreen() {
                   color={theme.colors.glass.ctaText}
                 />
                 <Text style={styles.whitePillBtnText}>Coba Lagi</Text>
-              </Pressable>
+              </PressableScale>
             </View>
           </GlassPanel>
         ) : (
-          <View style={styles.contentStack}>
+          <View
+            style={styles.contentStack}
+            onLayout={(e) => {
+              contentStackYRef.current = e.nativeEvent.layout.y;
+              checkTrendVisibleOnScroll(0);
+            }}
+          >
             {isEmptyDay ? (
               /* STATE KOSONG HARIAN (TREN 7 HARI TETAP TAMPIL DI BAWAH) */
               <GlassPanel
@@ -593,12 +791,14 @@ export default function RingkasanPemilikScreen() {
                           numberOfLines={1}
                           adjustsFontSizeToFit
                         >
-                          {totalCount}
+                          {displayTotalCount}
                         </Text>
                       </View>
 
                       <View style={styles.heroRightGroup}>
-                        <Text style={styles.heroPctValue}>{doneRate}%</Text>
+                        <Text style={styles.heroPctValue}>
+                          {displayDoneRate}%
+                        </Text>
                         <Text style={styles.heroDoneSub}>
                           {doneCount} selesai
                         </Text>
@@ -607,6 +807,7 @@ export default function RingkasanPemilikScreen() {
 
                     <View
                       style={styles.progressTrack}
+                      onLayout={handleProgressTrackLayout}
                       accessible
                       accessibilityRole="progressbar"
                       accessibilityValue={{
@@ -615,12 +816,24 @@ export default function RingkasanPemilikScreen() {
                         now: doneRate,
                       }}
                     >
-                      <View
-                        style={[
-                          styles.progressFill,
-                          { width: `${Math.max(0, Math.min(100, doneRate))}%` },
-                        ]}
-                      />
+                      {progressTrackWidth > 0 ? (
+                        <Animated.View
+                          style={[
+                            styles.progressFill,
+                            {
+                              width: targetProgressWidth,
+                              transform: [{ translateX: progressTranslateX }],
+                            },
+                          ]}
+                        />
+                      ) : (
+                        <View
+                          style={[
+                            styles.progressFill,
+                            { width: `${clampedDonePct}%` },
+                          ]}
+                        />
+                      )}
                     </View>
 
                     <View style={styles.heroFootnoteRow}>
@@ -784,6 +997,7 @@ export default function RingkasanPemilikScreen() {
                       items={hourlyChartData}
                       legend={hourlyLegend}
                       height={162}
+                      animationKey={hourlyAnimationKey}
                       emptyLabel="Belum ada aktivitas antrean per jam pada tanggal ini."
                     />
                   </View>
@@ -814,13 +1028,19 @@ export default function RingkasanPemilikScreen() {
             ) : null}
 
             {/* 4. GRAFIK 2: TREN 7 HARI (SELALU TAMPIL + PENGALIH DETAIL / RINGKAS) */}
-            <GlassPanel
-              blurTarget={backdropRef}
-              variant="default"
-              intensity={38}
-              radius={22}
-              padding={16}
+            <View
+              onLayout={(e) => {
+                trendCardRelYRef.current = e.nativeEvent.layout.y;
+                checkTrendVisibleOnScroll(0);
+              }}
             >
+              <GlassPanel
+                blurTarget={backdropRef}
+                variant="default"
+                intensity={38}
+                radius={22}
+                padding={16}
+              >
               <View style={styles.chartInner}>
                 <View style={styles.chartHeaderRow}>
                   <View style={styles.mixedHeadingRow}>
@@ -847,22 +1067,37 @@ export default function RingkasanPemilikScreen() {
                   </View>
                 </View>
 
-                {/* Pengalih Segmented Control Kaca */}
+                {/* Pengalih Segmented Control Kaca dengan kapsul putih meluncur */}
                 <View
                   style={styles.segmentedTrack}
+                  onLayout={handleSegmentedLayout}
                   accessibilityRole="tablist"
                   accessibilityLabel="Mode tampilan tren 7 hari"
                 >
-                  <Pressable
+                  {segmentInnerWidth > 0 ? (
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        styles.segmentedSliderPill,
+                        {
+                          width: segmentInnerWidth / 2,
+                          transform: [{ translateX: segmentSlideX }],
+                        },
+                      ]}
+                    />
+                  ) : null}
+
+                  <PressableScale
                     onPress={() => setTrendMode('detail')}
+                    scaleTo={0.97}
+                    containerStyle={styles.flex}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: trendMode === 'detail' }}
-                    style={({ pressed }) => [
+                    style={[
                       styles.segmentedBtn,
-                      trendMode === 'detail'
+                      trendMode === 'detail' && segmentInnerWidth <= 0
                         ? styles.segmentedBtnActive
                         : null,
-                      pressed ? styles.pressedOpacity : null,
                     ]}
                   >
                     <Text
@@ -876,18 +1111,19 @@ export default function RingkasanPemilikScreen() {
                     >
                       Detail Status
                     </Text>
-                  </Pressable>
+                  </PressableScale>
 
-                  <Pressable
+                  <PressableScale
                     onPress={() => setTrendMode('compact')}
+                    scaleTo={0.97}
+                    containerStyle={styles.flex}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: trendMode === 'compact' }}
-                    style={({ pressed }) => [
+                    style={[
                       styles.segmentedBtn,
-                      trendMode === 'compact'
+                      trendMode === 'compact' && segmentInnerWidth <= 0
                         ? styles.segmentedBtnActive
                         : null,
-                      pressed ? styles.pressedOpacity : null,
                     ]}
                   >
                     <Text
@@ -901,28 +1137,38 @@ export default function RingkasanPemilikScreen() {
                     >
                       Ringkas
                     </Text>
-                  </Pressable>
+                  </PressableScale>
                 </View>
 
-                {trendMode === 'detail' ? (
-                  <MultiSeriesBarChart
-                    mode="stacked"
-                    items={trendDetailData}
-                    legend={trendDetailLegend}
-                    height={166}
-                    emptyLabel="Belum ada riwayat tren 7 hari."
-                  />
-                ) : (
-                  <TrendLineChart
-                    points={trendLinePoints}
-                    primaryLabel="Total"
-                    secondaryLabel="Selesai"
-                    height={186}
-                    emptyLabel="Belum ada riwayat tren 7 hari."
-                  />
-                )}
+                <AnimatedPopIn
+                  triggerKey={trendMode}
+                  offsetY={6}
+                  fromScale={0.985}
+                  duration={190}
+                >
+                  {trendMode === 'detail' ? (
+                    <MultiSeriesBarChart
+                      mode="stacked"
+                      items={trendDetailData}
+                      legend={trendDetailLegend}
+                      height={166}
+                      animationKey={trendAnimationKey}
+                      emptyLabel="Belum ada riwayat tren 7 hari."
+                    />
+                  ) : (
+                    <TrendLineChart
+                      points={trendLinePoints}
+                      primaryLabel="Total"
+                      secondaryLabel="Selesai"
+                      height={186}
+                      animationKey={trendAnimationKey}
+                      emptyLabel="Belum ada riwayat tren 7 hari."
+                    />
+                  )}
+                </AnimatedPopIn>
               </View>
             </GlassPanel>
+            </View>
           </View>
         )}
       </ScrollView>
@@ -1422,15 +1668,22 @@ const styles = StyleSheet.create({
   },
   segmentedTrack: {
     flexDirection: 'row',
+    position: 'relative',
     backgroundColor: theme.colors.glass.surfaceMuted,
     borderRadius: theme.radii.pill,
     borderWidth: 1,
     borderColor: theme.colors.glass.border,
     padding: 4,
-    gap: 4,
+  },
+  segmentedSliderPill: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.ctaSurface,
   },
   segmentedBtn: {
-    flex: 1,
     minHeight: 38,
     borderRadius: theme.radii.pill,
     alignItems: 'center',

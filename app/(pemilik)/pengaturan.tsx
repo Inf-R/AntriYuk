@@ -21,11 +21,13 @@ import { BUSINESS_CATEGORIES, businessFormSchema } from '@/lib/validation';
 import { theme } from '@/lib/theme';
 import type { BusinessCategory } from '@/types/database';
 import {
+  AnimatedSnackbar,
   CategoryIcon,
   GLASS_TAB_BAR_HEIGHT,
   GlassAmbientBackdrop,
   GlassPanel,
   Icon,
+  PressableScale,
   Stepper,
   useReduceTransparency,
 } from '@/components/ui';
@@ -177,16 +179,14 @@ export default function PengaturanUsahaScreen() {
                   ? getFriendlyErrorMessage(loadError)
                   : 'Data usaha tidak ditemukan.'}
               </Text>
-              <Pressable
+              <PressableScale
                 onPress={() => {
                   void refetch();
                 }}
+                scaleTo={0.96}
                 accessibilityRole="button"
                 accessibilityLabel="Muat ulang pengaturan usaha"
-                style={({ pressed }) => [
-                  styles.saveCtaPill,
-                  pressed ? styles.pressedOpacity : null,
-                ]}
+                style={styles.saveCtaPill}
               >
                 <Icon
                   name="refresh-outline"
@@ -194,7 +194,7 @@ export default function PengaturanUsahaScreen() {
                   color={theme.colors.glass.ctaText}
                 />
                 <Text style={styles.saveCtaText}>Coba Lagi</Text>
-              </Pressable>
+              </PressableScale>
             </View>
           </GlassPanel>
         </View>
@@ -335,20 +335,20 @@ export default function PengaturanUsahaScreen() {
                   {BUSINESS_CATEGORIES.map((item) => {
                     const selected = category === item.value;
                     return (
-                      <Pressable
+                      <PressableScale
                         key={item.value}
                         onPress={() => setCategory(item.value)}
                         disabled={isSaving}
                         hitSlop={4}
+                        scaleTo={0.94}
                         accessibilityRole="button"
                         accessibilityLabel={`Kategori ${item.label}`}
                         accessibilityState={{ selected, disabled: isSaving }}
-                        style={({ pressed }) => [
+                        style={[
                           styles.categoryGlassChip,
                           selected
                             ? styles.categoryGlassChipActive
                             : styles.categoryGlassChipInactive,
-                          pressed ? styles.pressedOpacity : null,
                           isSaving ? styles.disabledOpacity : null,
                         ]}
                       >
@@ -369,7 +369,7 @@ export default function PengaturanUsahaScreen() {
                         >
                           {item.label}
                         </Text>
-                      </Pressable>
+                      </PressableScale>
                     );
                   })}
                 </View>
@@ -490,20 +490,21 @@ export default function PengaturanUsahaScreen() {
           </GlassPanel>
 
           {/* CTA SIMPAN PIL PUTIH */}
-          <Pressable
+          <PressableScale
             onPress={() => {
               void handleSave();
             }}
             disabled={isActionDisabled}
+            scaleTo={0.965}
+            pressedOpacity={0.92}
             accessibilityRole="button"
             accessibilityLabel="Simpan perubahan pengaturan usaha"
             accessibilityState={{
               disabled: isActionDisabled,
               busy: isSaving,
             }}
-            style={({ pressed }) => [
+            style={[
               styles.saveCtaPill,
-              pressed ? styles.pressedOpacity : null,
               isActionDisabled && !isSaving ? styles.disabledOpacity : null,
             ]}
           >
@@ -519,7 +520,7 @@ export default function PengaturanUsahaScreen() {
                 <Text style={styles.saveCtaText}>Simpan Perubahan</Text>
               </>
             )}
-          </Pressable>
+          </PressableScale>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -539,7 +540,7 @@ export default function PengaturanUsahaScreen() {
           accessibilityLiveRegion="polite"
           accessibilityRole="alert"
         >
-          <View
+          <AnimatedSnackbar
             style={[
               styles.snackbarPill,
               reduceTransparency ? styles.snackbarPillSolid : null,
@@ -551,9 +552,10 @@ export default function PengaturanUsahaScreen() {
               color={theme.colors.glass.statusOpenDot}
             />
             <Text style={styles.snackbarText}>{successMessage}</Text>
-            <Pressable
+            <PressableScale
               onPress={() => setSuccessMessage(null)}
               hitSlop={10}
+              scaleTo={0.9}
               accessibilityRole="button"
               accessibilityLabel="Tutup notifikasi"
               style={styles.snackbarClose}
@@ -563,8 +565,8 @@ export default function PengaturanUsahaScreen() {
                 size={18}
                 color={theme.colors.glass.textPrimary}
               />
-            </Pressable>
-          </View>
+            </PressableScale>
+          </AnimatedSnackbar>
         </View>
       ) : null}
 

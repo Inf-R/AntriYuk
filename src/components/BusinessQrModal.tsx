@@ -13,8 +13,10 @@ import * as Linking from 'expo-linking';
 import { theme } from '@/lib/theme';
 import type { BusinessCategory } from '@/types/database';
 import {
+  AnimatedSheetContent,
   CategoryIcon,
   Icon,
+  PressableScale,
   QrCodeView,
   useReducedMotion,
   useReduceTransparency,
@@ -71,7 +73,8 @@ export function BusinessQrModal({
           onPress={onClose}
           accessibilityLabel="Tutup jendela QR Code"
         />
-        <View
+        <AnimatedSheetContent
+          visible={visible}
           style={[
             styles.glassSheet,
             reduceTransparency ? styles.glassSheetSolid : null,
@@ -103,9 +106,10 @@ export function BusinessQrModal({
                   </Text>
                 ) : null}
               </View>
-              <Pressable
+              <PressableScale
                 onPress={onClose}
                 hitSlop={8}
+                scaleTo={0.9}
                 accessibilityRole="button"
                 accessibilityLabel="Tutup jendela QR Code"
                 style={styles.closeBtn}
@@ -115,7 +119,7 @@ export function BusinessQrModal({
                   size={20}
                   color={theme.colors.glass.textPrimary}
                 />
-              </Pressable>
+              </PressableScale>
             </View>
 
             {/* Bingkai putih solid khusus QR agar kamera ponsel mudah memindai */}
@@ -157,16 +161,15 @@ export function BusinessQrModal({
             ) : null}
 
             <View style={styles.actionsStack}>
-              <Pressable
+              <PressableScale
                 onPress={() => {
                   void handleShareLink();
                 }}
+                scaleTo={0.965}
+                pressedOpacity={0.92}
                 accessibilityRole="button"
                 accessibilityLabel="Bagikan tautan antrean usaha"
-                style={({ pressed }) => [
-                  styles.sharePillBtn,
-                  pressed ? styles.pressedOpacity : null,
-                ]}
+                style={styles.sharePillBtn}
               >
                 <Icon
                   name="share-social-outline"
@@ -174,22 +177,20 @@ export function BusinessQrModal({
                   color={theme.colors.glass.ctaText}
                 />
                 <Text style={styles.sharePillText}>Bagikan Tautan Antrean</Text>
-              </Pressable>
+              </PressableScale>
 
-              <Pressable
+              <PressableScale
                 onPress={onClose}
+                scaleTo={0.97}
                 accessibilityRole="button"
                 accessibilityLabel="Tutup jendela QR Code"
-                style={({ pressed }) => [
-                  styles.cancelBtn,
-                  pressed ? styles.pressedOpacity : null,
-                ]}
+                style={styles.cancelBtn}
               >
                 <Text style={styles.cancelText}>Tutup</Text>
-              </Pressable>
+              </PressableScale>
             </View>
           </ScrollView>
-        </View>
+        </AnimatedSheetContent>
       </View>
     </Modal>
   );

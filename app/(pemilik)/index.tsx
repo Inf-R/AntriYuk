@@ -1,7 +1,6 @@
 import React, { ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   Easing,
   KeyboardAvoidingView,
@@ -43,15 +42,20 @@ import { speakQueueCall } from '@/lib/speech';
 import { BUSINESS_CATEGORIES, walkinGuestSchema } from '@/lib/validation';
 import { theme } from '@/lib/theme';
 import {
+  AnimatedSheetContent,
+  AnimatedSnackbar,
   Banner,
   CategoryIcon,
   GLASS_TAB_BAR_HEIGHT,
   GlassAmbientBackdrop,
   GlassPanel,
   Icon,
+  PressableScale,
   useReducedMotion,
   useReduceTransparency,
 } from '@/components/ui';
+
+const EXP_OUT = Easing.bezier(0.16, 1, 0.3, 1);
 
 const OWNER_TTS_STORAGE_KEY = 'antriyuk_owner_tts_enabled';
 const SNACKBAR_AUTO_HIDE_MS = 4500;
@@ -128,6 +132,14 @@ export default function KelolaAntreanDashboardScreen() {
   const [showQrModal, setShowQrModal] = useState<boolean>(false);
   const [showWalkinModal, setShowWalkinModal] = useState<boolean>(false);
   const [showAllQueueModal, setShowAllQueueModal] = useState<boolean>(false);
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: 'close_queue' }
+    | { kind: 'no_show'; ticket: OwnerQueueItem }
+    | null
+  >(null);
+  const [confirmSheetError, setConfirmSheetError] = useState<string | null>(
+    null
+  );
   const [guestNameInput, setGuestNameInput] = useState<string>('');
   const [walkinInputFocused, setWalkinInputFocused] = useState<boolean>(false);
   const [walkinError, setWalkinError] = useState<string | null>(null);
@@ -159,27 +171,38 @@ export default function KelolaAntreanDashboardScreen() {
   const currentNumber = todaySession?.current_number ?? 0;
   const activeHeroNumber =
     calledTicket?.number ?? nextWaitingTicket?.number ?? currentNumber;
+  const heroTriggerKey = `${activeHeroNumber}_${calledTicket?.recall_count ?? 0}`;
   const numberScale = useRef(new Animated.Value(1)).current;
-  const prevNumberRef = useRef<number>(activeHeroNumber);
-  const ctaScale = useRef(new Animated.Value(1)).current;
+  const numberTranslateY = useRef(new Animated.Value(0)).current;
+  const prevHeroKeyRef = useRef<string>(heroTriggerKey);
 
-  // Satu momen gerak halus saat angka hero berubah (menghormati reduce motion)
+  // Momen fokus: transisi halus saat nomor antrean dipanggil / dipanggil ulang
   useEffect(() => {
-    if (prevNumberRef.current !== activeHeroNumber) {
-      prevNumberRef.current = activeHeroNumber;
+    if (prevHeroKeyRef.current !== heroTriggerKey) {
+      prevHeroKeyRef.current = heroTriggerKey;
       if (reduceMotion) {
         numberScale.setValue(1);
+        numberTranslateY.setValue(0);
         return;
       }
-      numberScale.setValue(0.94);
-      Animated.timing(numberScale, {
-        toValue: 1,
-        duration: theme.motion.base,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }).start();
+      numberScale.setValue(0.9);
+      numberTranslateY.setValue(12);
+      Animated.parallel([
+        Animated.timing(numberScale, {
+          toValue: 1,
+          duration: 240,
+          easing: EXP_OUT,
+          useNativeDriver: true,
+        }),
+        Animated.timing(numberTranslateY, {
+          toValue: 0,
+          duration: 240,
+          easing: EXP_OUT,
+          useNativeDriver: true,
+        }),
+      ]).start();
     }
-  }, [activeHeroNumber, numberScale, reduceMotion]);
+  }, [heroTriggerKey, numberScale, numberTranslateY, reduceMotion]);
 
   // Penghitung mundur dari called_at + grace_minutes (hanya tampilan)
   useEffect(() => {
@@ -209,16 +232,6 @@ export default function KelolaAntreanDashboardScreen() {
     Math.max(insets.bottom, theme.spacing.md) +
     GLASS_TAB_BAR_HEIGHT +
     theme.spacing.xl;
-
-  const animateCta = (toValue: number) => {
-    if (reduceMotion) return;
-    Animated.timing(ctaScale, {
-      toValue,
-      duration: theme.motion.fast,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: true,
-    }).start();
-  };
 
   if (businessLoading || sessionLoading || queueLoading) {
     return (
@@ -412,32 +425,40 @@ export default function KelolaAntreanDashboardScreen() {
     if (!business || isMutating) {
       return;
     }
-    Alert.alert(
-      'Tutup Antrean Hari Ini?',
-      'Menutup antrean akan menghentikan pengambilan nomor baru dan seluruh tiket yang masih menunggu atau sedang dipanggil akan otomatis hangus (kedaluwarsa).',
-      [
-        {
-          text: 'Batal',
-          style: 'cancel',
-        },
-        {
-          text: 'Ya, Tutup Antrean',
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setActionError(null);
-              setSnackbarMessage(null);
-              try {
-                await closeQueueMutation.mutateAsync(business.id);
-                setSnackbarMessage('Sesi antrean hari ini ditutup.');
-              } catch (err: unknown) {
-                setActionError(getFriendlyErrorMessage(err));
-              }
-            })();
-          },
-        },
-      ]
-    );
+    setConfirmSheetError(null);
+    setConfirmAction({ kind: 'close_queue' });
+  }
+
+  async function handleExecuteConfirmAction(): Promise<void> {
+    if (!confirmAction || !business || isMutating) {
+      return;
+    }
+    setConfirmSheetError(null);
+    setActionError(null);
+    setSnackbarMessage(null);
+
+    if (confirmAction.kind === 'close_queue') {
+      try {
+        await closeQueueMutation.mutateAsync(business.id);
+        setConfirmAction(null);
+        setSnackbarMessage('Sesi antrean hari ini ditutup.');
+      } catch (err: unknown) {
+        setConfirmSheetError(getFriendlyErrorMessage(err));
+      }
+      return;
+    }
+
+    try {
+      if (hasWaiting) {
+        await handleCallNext('no_show');
+      } else {
+        await markNoShowMutation.mutateAsync(confirmAction.ticket.ticket_id);
+        setSnackbarMessage('Pelanggan ditandai tidak hadir.');
+      }
+      setConfirmAction(null);
+    } catch (err: unknown) {
+      setConfirmSheetError(getFriendlyErrorMessage(err));
+    }
   }
 
   async function handleCallNext(previous: 'done' | 'no_show'): Promise<void> {
@@ -566,45 +587,12 @@ export default function KelolaAntreanDashboardScreen() {
     }
   }
 
-  async function handleMarkNoShow(ticketId: string): Promise<void> {
-    if (isMutating) {
-      return;
-    }
-    setActionError(null);
-    setSnackbarMessage(null);
-    try {
-      await markNoShowMutation.mutateAsync(ticketId);
-      setSnackbarMessage('Pelanggan ditandai tidak hadir.');
-    } catch (err: unknown) {
-      setActionError(getFriendlyErrorMessage(err));
-    }
-  }
-
   function handleConfirmNoShow(ticket: OwnerQueueItem): void {
     if (isMutating) {
       return;
     }
-    const detailText = hasWaiting
-      ? `Nomor #${ticket.number} (${ticket.display_name}) akan ditandai tidak hadir dan sistem langsung memanggil nomor berikutnya.`
-      : `Nomor #${ticket.number} (${ticket.display_name}) akan ditandai tidak hadir dan loket kembali siap.`;
-
-    Alert.alert(`Tandai #${ticket.number} Tidak Hadir?`, detailText, [
-      {
-        text: 'Batal',
-        style: 'cancel',
-      },
-      {
-        text: hasWaiting ? 'Ya, Lanjut Berikutnya' : 'Ya, Tidak Hadir',
-        style: 'destructive',
-        onPress: () => {
-          if (hasWaiting) {
-            void handleCallNext('no_show');
-          } else {
-            void handleMarkNoShow(ticket.ticket_id);
-          }
-        },
-      },
-    ]);
+    setConfirmSheetError(null);
+    setConfirmAction({ kind: 'no_show', ticket });
   }
 
   // Konfigurasi CTA pil putih di dalam kartu hero
@@ -852,7 +840,14 @@ export default function KelolaAntreanDashboardScreen() {
                 </>
               ) : calledTicket ? (
                 <>
-                  <Animated.View style={{ transform: [{ scale: numberScale }] }}>
+                  <Animated.View
+                    style={{
+                      transform: [
+                        { translateY: numberTranslateY },
+                        { scale: numberScale },
+                      ],
+                    }}
+                  >
                     <Text
                       style={[
                         styles.heroNumberActive,
@@ -893,7 +888,14 @@ export default function KelolaAntreanDashboardScreen() {
                 </>
               ) : nextWaitingTicket ? (
                 <>
-                  <Animated.View style={{ transform: [{ scale: numberScale }] }}>
+                  <Animated.View
+                    style={{
+                      transform: [
+                        { translateY: numberTranslateY },
+                        { scale: numberScale },
+                      ],
+                    }}
+                  >
                     <Text
                       style={styles.heroNumberActive}
                       numberOfLines={1}
@@ -939,87 +941,85 @@ export default function KelolaAntreanDashboardScreen() {
             </View>
 
             {/* Tombol pil putih kontras tinggi (Pure White + Deep Cobalt) */}
-            <Animated.View style={{ transform: [{ scale: ctaScale }] }}>
-              <Pressable
-                onPress={handlePrimaryHeroPress}
-                onPressIn={() => animateCta(theme.motion.pressScale)}
-                onPressOut={() => animateCta(1)}
-                disabled={isMutating}
-                accessibilityRole="button"
-                accessibilityLabel={primaryHeroLabel}
-                accessibilityState={{
-                  disabled: isMutating,
-                  busy: primaryHeroLoading,
-                }}
-                style={({ pressed }) => [
-                  styles.heroCtaPill,
-                  pressed ? styles.heroCtaPressed : null,
-                  isMutating && !primaryHeroLoading
-                    ? styles.disabledOpacity
-                    : null,
-                ]}
-              >
-                {primaryHeroLoading ? (
-                  <ActivityIndicator
-                    color={theme.colors.glass.ctaText}
-                    accessibilityLabel="Memproses"
-                  />
-                ) : (
-                  <>
-                    {!isQueueOpen ? (
-                      <Icon
-                        name="play"
-                        size={18}
-                        color={theme.colors.glass.ctaText}
-                      />
-                    ) : hasCalled ? (
-                      <Icon
-                        name={
-                          hasWaiting
-                            ? 'checkmark-done'
-                            : 'checkmark-circle-outline'
-                        }
-                        size={20}
-                        color={theme.colors.glass.ctaText}
-                      />
-                    ) : null}
+            <PressableScale
+              onPress={handlePrimaryHeroPress}
+              scaleTo={0.965}
+              pressedOpacity={0.92}
+              disabled={isMutating}
+              accessibilityRole="button"
+              accessibilityLabel={primaryHeroLabel}
+              accessibilityState={{
+                disabled: isMutating,
+                busy: primaryHeroLoading,
+              }}
+              style={[
+                styles.heroCtaPill,
+                isMutating && !primaryHeroLoading
+                  ? styles.disabledOpacity
+                  : null,
+              ]}
+            >
+              {primaryHeroLoading ? (
+                <ActivityIndicator
+                  color={theme.colors.glass.ctaText}
+                  accessibilityLabel="Memproses"
+                />
+              ) : (
+                <>
+                  {!isQueueOpen ? (
+                    <Icon
+                      name="play"
+                      size={18}
+                      color={theme.colors.glass.ctaText}
+                    />
+                  ) : hasCalled ? (
+                    <Icon
+                      name={
+                        hasWaiting
+                          ? 'checkmark-done'
+                          : 'checkmark-circle-outline'
+                      }
+                      size={20}
+                      color={theme.colors.glass.ctaText}
+                    />
+                  ) : null}
 
-                    <Text style={styles.heroCtaText} numberOfLines={1}>
-                      {primaryHeroLabel}
-                    </Text>
+                  <Text style={styles.heroCtaText} numberOfLines={1}>
+                    {primaryHeroLabel}
+                  </Text>
 
-                    {isQueueOpen && !hasCalled ? (
-                      <Icon
-                        name="arrow-forward"
-                        size={18}
-                        color={theme.colors.glass.ctaText}
-                      />
-                    ) : null}
-                  </>
-                )}
-              </Pressable>
-            </Animated.View>
+                  {isQueueOpen && !hasCalled ? (
+                    <Icon
+                      name="arrow-forward"
+                      size={18}
+                      color={theme.colors.glass.ctaText}
+                    />
+                  ) : null}
+                </>
+              )}
+            </PressableScale>
 
             {/* Aksi sekunder saat ada tiket sedang dipanggil */}
             {isQueueOpen && calledTicket ? (
               <View style={styles.heroSecondaryWrap}>
                 <View style={styles.glassDividerLine} />
                 <View style={styles.heroSecondaryRow}>
-                  <Pressable
+                  <PressableScale
                     onPress={() => {
                       void handleRecallTicket(calledTicket);
                     }}
                     disabled={recallDisabled}
+                    scaleTo={0.955}
+                    containerStyle={styles.flex}
                     accessibilityRole="button"
                     accessibilityLabel="Panggil ulang nomor yang sedang dilayani"
                     accessibilityState={{
                       disabled: recallDisabled,
                       busy: recallTicketMutation.isPending,
                     }}
-                    style={({ pressed }) => [
+                    style={[
                       styles.secondaryGlassBtn,
                       styles.recallGlassBtn,
-                      pressed ? styles.pressedOpacity : null,
                       recallDisabled ? styles.disabledOpacity : null,
                     ]}
                   >
@@ -1040,21 +1040,22 @@ export default function KelolaAntreanDashboardScreen() {
                         ? `Panggil ulang ${calledTicket.recall_count}/3`
                         : 'Panggil ulang'}
                     </Text>
-                  </Pressable>
+                  </PressableScale>
 
-                  <Pressable
+                  <PressableScale
                     onPress={() => handleConfirmNoShow(calledTicket)}
                     disabled={isMutating}
+                    scaleTo={0.955}
+                    containerStyle={styles.flex}
                     accessibilityRole="button"
                     accessibilityLabel={`Tandai nomor ${calledTicket.number} tidak hadir`}
                     accessibilityState={{
                       disabled: isMutating,
                       busy: markNoShowMutation.isPending,
                     }}
-                    style={({ pressed }) => [
+                    style={[
                       styles.secondaryGlassBtn,
                       styles.noShowGlassBtn,
-                      pressed ? styles.pressedOpacity : null,
                       isMutating ? styles.disabledOpacity : null,
                     ]}
                   >
@@ -1076,7 +1077,7 @@ export default function KelolaAntreanDashboardScreen() {
                     >
                       Tidak hadir
                     </Text>
-                  </Pressable>
+                  </PressableScale>
                 </View>
               </View>
             ) : null}
@@ -1171,15 +1172,13 @@ export default function KelolaAntreanDashboardScreen() {
             )}
 
             {waitingTickets.length > 0 ? (
-              <Pressable
+              <PressableScale
                 onPress={() => setShowAllQueueModal(true)}
                 hitSlop={6}
+                scaleTo={0.96}
                 accessibilityRole="button"
                 accessibilityLabel={`Lihat semua ${waitingTickets.length} antrean menunggu`}
-                style={({ pressed }) => [
-                  styles.seeAllBtn,
-                  pressed ? styles.pressedOpacity : null,
-                ]}
+                style={styles.seeAllBtn}
               >
                 <Text style={styles.seeAllText}>
                   Lihat semua ({waitingTickets.length})
@@ -1189,7 +1188,7 @@ export default function KelolaAntreanDashboardScreen() {
                   size={14}
                   color={theme.colors.glass.textSecondary}
                 />
-              </Pressable>
+              </PressableScale>
             ) : null}
           </GlassPanel>
 
@@ -1354,7 +1353,7 @@ export default function KelolaAntreanDashboardScreen() {
           accessibilityLiveRegion="polite"
           accessibilityRole="alert"
         >
-          <View
+          <AnimatedSnackbar
             style={[
               styles.snackbarPill,
               reduceTransparency ? styles.snackbarPillSolid : null,
@@ -1368,9 +1367,10 @@ export default function KelolaAntreanDashboardScreen() {
             <Text style={styles.snackbarText} numberOfLines={2}>
               {snackbarMessage}
             </Text>
-            <Pressable
+            <PressableScale
               onPress={() => setSnackbarMessage(null)}
               hitSlop={10}
+              scaleTo={0.9}
               accessibilityRole="button"
               accessibilityLabel="Tutup pesan"
               style={styles.snackbarClose}
@@ -1380,8 +1380,8 @@ export default function KelolaAntreanDashboardScreen() {
                 size={18}
                 color={theme.colors.glass.textPrimary}
               />
-            </Pressable>
-          </View>
+            </PressableScale>
+          </AnimatedSnackbar>
         </View>
       ) : null}
 
@@ -1418,7 +1418,8 @@ export default function KelolaAntreanDashboardScreen() {
             }}
             accessibilityLabel="Tutup lembar walk-in"
           />
-          <View
+          <AnimatedSheetContent
+            visible={showWalkinModal}
             style={[
               styles.glassSheet,
               reduceTransparency ? styles.glassSheetSolid : null,
@@ -1439,13 +1440,14 @@ export default function KelolaAntreanDashboardScreen() {
                   Catat tamu tanpa aplikasi ke urutan resmi antrean hari ini.
                 </Text>
               </View>
-              <Pressable
+              <PressableScale
                 onPress={() => {
                   if (!takeWalkinMutation.isPending) {
                     setShowWalkinModal(false);
                   }
                 }}
                 hitSlop={8}
+                scaleTo={0.9}
                 accessibilityRole="button"
                 accessibilityLabel="Tutup"
                 style={styles.sheetCloseBtn}
@@ -1455,7 +1457,7 @@ export default function KelolaAntreanDashboardScreen() {
                   size={20}
                   color={theme.colors.glass.textPrimary}
                 />
-              </Pressable>
+              </PressableScale>
             </View>
 
             {walkinError ? (
@@ -1510,10 +1512,12 @@ export default function KelolaAntreanDashboardScreen() {
             </View>
 
             <View style={styles.sheetActions}>
-              <Pressable
+              <PressableScale
                 onPress={() => {
                   void handleSubmitWalkin();
                 }}
+                scaleTo={0.965}
+                pressedOpacity={0.92}
                 disabled={takeWalkinMutation.isPending || !isOnline}
                 accessibilityRole="button"
                 accessibilityLabel="Simpan dan buat nomor antrean walk-in"
@@ -1521,9 +1525,8 @@ export default function KelolaAntreanDashboardScreen() {
                   disabled: takeWalkinMutation.isPending || !isOnline,
                   busy: takeWalkinMutation.isPending,
                 }}
-                style={({ pressed }) => [
+                style={[
                   styles.heroCtaPill,
-                  pressed ? styles.heroCtaPressed : null,
                   takeWalkinMutation.isPending || !isOnline
                     ? styles.disabledOpacity
                     : null,
@@ -1541,22 +1544,20 @@ export default function KelolaAntreanDashboardScreen() {
                     <Text style={styles.heroCtaText}>Ambil Nomor Walk-In</Text>
                   </>
                 )}
-              </Pressable>
+              </PressableScale>
 
-              <Pressable
+              <PressableScale
                 onPress={() => setShowWalkinModal(false)}
                 disabled={takeWalkinMutation.isPending}
+                scaleTo={0.97}
                 accessibilityRole="button"
                 accessibilityLabel="Batal tambah pelanggan walk-in"
-                style={({ pressed }) => [
-                  styles.sheetCancelBtn,
-                  pressed ? styles.pressedOpacity : null,
-                ]}
+                style={styles.sheetCancelBtn}
               >
                 <Text style={styles.sheetCancelText}>Batal</Text>
-              </Pressable>
+              </PressableScale>
             </View>
-          </View>
+          </AnimatedSheetContent>
         </KeyboardAvoidingView>
       </Modal>
 
@@ -1573,7 +1574,8 @@ export default function KelolaAntreanDashboardScreen() {
             onPress={() => setShowAllQueueModal(false)}
             accessibilityLabel="Tutup daftar lengkap antrean"
           />
-          <View
+          <AnimatedSheetContent
+            visible={showAllQueueModal}
             style={[
               styles.glassSheet,
               styles.fullQueueSheet,
@@ -1596,9 +1598,10 @@ export default function KelolaAntreanDashboardScreen() {
                   ini.
                 </Text>
               </View>
-              <Pressable
+              <PressableScale
                 onPress={() => setShowAllQueueModal(false)}
                 hitSlop={8}
+                scaleTo={0.9}
                 accessibilityRole="button"
                 accessibilityLabel="Tutup daftar antrean"
                 style={styles.sheetCloseBtn}
@@ -1608,7 +1611,7 @@ export default function KelolaAntreanDashboardScreen() {
                   size={20}
                   color={theme.colors.glass.textPrimary}
                 />
-              </Pressable>
+              </PressableScale>
             </View>
 
             <ScrollView
@@ -1672,7 +1675,175 @@ export default function KelolaAntreanDashboardScreen() {
                 );
               })}
             </ScrollView>
-          </View>
+          </AnimatedSheetContent>
+        </View>
+      </Modal>
+
+      {/* LEMBAR KACA GELAP: KONFIRMASI TUTUP SESI / TIDAK HADIR */}
+      <Modal
+        visible={confirmAction !== null}
+        transparent
+        animationType={reduceMotion ? 'none' : 'fade'}
+        onRequestClose={() => {
+          if (!isMutating) {
+            setConfirmAction(null);
+          }
+        }}
+      >
+        <View style={styles.sheetBackdrop}>
+          <Pressable
+            style={styles.sheetDismissArea}
+            onPress={() => {
+              if (!isMutating) {
+                setConfirmAction(null);
+              }
+            }}
+            accessibilityLabel="Tutup lembar konfirmasi"
+          />
+          <AnimatedSheetContent
+            visible={confirmAction !== null}
+            style={[
+              styles.glassSheet,
+              styles.glassSheetDanger,
+              reduceTransparency ? styles.glassSheetSolid : null,
+              {
+                paddingBottom: Math.max(insets.bottom, theme.spacing.lg),
+              },
+            ]}
+          >
+            <View style={styles.sheetHandle} />
+
+            <View style={styles.sheetHeaderRow}>
+              <View style={styles.sheetTitleWrap}>
+                <Text
+                  style={styles.confirmDangerTitle}
+                  accessibilityRole="header"
+                >
+                  {confirmAction?.kind === 'close_queue'
+                    ? 'Tutup Antrean Hari Ini?'
+                    : confirmAction?.kind === 'no_show'
+                      ? `Tandai #${confirmAction.ticket.number} Tidak Hadir?`
+                      : ''}
+                </Text>
+                <Text style={styles.sheetDescription}>
+                  {confirmAction?.kind === 'close_queue'
+                    ? 'Pengambilan nomor baru akan dihentikan untuk hari ini.'
+                    : confirmAction?.kind === 'no_show'
+                      ? hasWaiting
+                        ? `Nomor #${confirmAction.ticket.number} (${confirmAction.ticket.display_name}) akan ditandai tidak hadir dan sistem langsung memanggil nomor berikutnya.`
+                        : `Nomor #${confirmAction.ticket.number} (${confirmAction.ticket.display_name}) akan ditandai tidak hadir dan loket kembali siap.`
+                      : ''}
+                </Text>
+              </View>
+              <PressableScale
+                onPress={() => {
+                  if (!isMutating) {
+                    setConfirmAction(null);
+                  }
+                }}
+                hitSlop={8}
+                scaleTo={0.9}
+                accessibilityRole="button"
+                accessibilityLabel="Tutup"
+                style={styles.sheetCloseBtn}
+              >
+                <Icon
+                  name="close"
+                  size={20}
+                  color={theme.colors.glass.textPrimary}
+                />
+              </PressableScale>
+            </View>
+
+            {confirmAction?.kind === 'close_queue' ? (
+              <View style={styles.confirmDangerCallout}>
+                <Icon
+                  name="warning-outline"
+                  size={17}
+                  color={theme.colors.glass.statusDangerAccent}
+                />
+                <Text style={styles.confirmDangerCalloutText}>
+                  {waitingTickets.length + (calledTicket ? 1 : 0) > 0
+                    ? `Saat ini masih ada ${waitingTickets.length + (calledTicket ? 1 : 0)} tiket aktif. Seluruh tiket yang masih menunggu atau sedang dipanggil akan otomatis hangus (kedaluwarsa).`
+                    : 'Menutup antrean akan menghentikan pengambilan nomor baru dan seluruh tiket yang masih menunggu atau sedang dipanggil akan otomatis hangus (kedaluwarsa).'}
+                </Text>
+              </View>
+            ) : null}
+
+            {confirmSheetError ? (
+              <View
+                style={styles.sheetErrorBox}
+                accessibilityLiveRegion="polite"
+              >
+                <Icon
+                  name="alert-circle"
+                  size={16}
+                  color={theme.colors.glass.statusDangerAccent}
+                />
+                <Text style={styles.sheetErrorText}>{confirmSheetError}</Text>
+              </View>
+            ) : null}
+
+            <View style={styles.sheetActions}>
+              <PressableScale
+                onPress={() => {
+                  void handleExecuteConfirmAction();
+                }}
+                disabled={isMutating || !isOnline}
+                scaleTo={0.965}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  confirmAction?.kind === 'close_queue'
+                    ? 'Ya, tutup antrean hari ini'
+                    : 'Konfirmasi pelanggan tidak hadir'
+                }
+                accessibilityState={{
+                  disabled: isMutating || !isOnline,
+                  busy: isMutating,
+                }}
+                style={[
+                  styles.confirmDangerBtn,
+                  isMutating || !isOnline ? styles.disabledOpacity : null,
+                ]}
+              >
+                {isMutating ? (
+                  <ActivityIndicator
+                    color={theme.colors.glass.statusDangerText}
+                  />
+                ) : (
+                  <>
+                    <Icon
+                      name={
+                        confirmAction?.kind === 'close_queue'
+                          ? 'stop-circle-outline'
+                          : 'person-remove-outline'
+                      }
+                      size={18}
+                      color={theme.colors.glass.statusDangerText}
+                    />
+                    <Text style={styles.confirmDangerBtnText}>
+                      {confirmAction?.kind === 'close_queue'
+                        ? 'Ya, Tutup Antrean'
+                        : hasWaiting
+                          ? 'Ya, Lanjut Berikutnya'
+                          : 'Ya, Tidak Hadir'}
+                    </Text>
+                  </>
+                )}
+              </PressableScale>
+
+              <PressableScale
+                onPress={() => setConfirmAction(null)}
+                disabled={isMutating}
+                scaleTo={0.97}
+                accessibilityRole="button"
+                accessibilityLabel="Batalkan tindakan"
+                style={styles.sheetCancelBtn}
+              >
+                <Text style={styles.sheetCancelText}>Batal</Text>
+              </PressableScale>
+            </View>
+          </AnimatedSheetContent>
         </View>
       </Modal>
     </View>
@@ -2479,6 +2650,50 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     color: theme.colors.glass.textSecondary,
+  },
+  glassSheetDanger: {
+    borderColor: theme.colors.glass.statusDangerBorder,
+  },
+  confirmDangerTitle: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 19,
+    lineHeight: 25,
+    color: theme.colors.glass.statusDangerText,
+  },
+  confirmDangerCallout: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: theme.spacing.sm + 2,
+    backgroundColor: theme.colors.glass.statusDangerBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusDangerBorder,
+    borderRadius: theme.radii.tile,
+    padding: theme.spacing.md,
+    marginBottom: theme.spacing.lg,
+  },
+  confirmDangerCalloutText: {
+    flex: 1,
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.glass.textSecondary,
+  },
+  confirmDangerBtn: {
+    minHeight: 54,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.statusDangerBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusDangerBorder,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.xl,
+  },
+  confirmDangerBtnText: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 15,
+    color: theme.colors.glass.statusDangerText,
   },
 
   /* ---- LEMBAR DAFTAR LENGKAP ---- */

@@ -6,8 +6,10 @@
  * - Lingkaran sorot pada label sumbu-X aktif
  * - Fallback aman bila APK dev build lama belum ter-rebuild dengan react-native-svg
  */
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   LayoutChangeEvent,
   Platform,
   Pressable,
@@ -26,6 +28,11 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 import { theme } from '@/lib/theme';
+import { PressableScale } from './GlassMotion';
+import { useReducedMotion } from './useReducedMotion';
+
+const EXP_OUT = Easing.bezier(0.16, 1, 0.3, 1);
+const LINE_SWEEP_EASE = Easing.bezier(0.22, 1, 0.36, 1);
 
 export interface TrendLinePoint {
   key: string;
@@ -45,6 +52,8 @@ export interface TrendLineChartProps {
   secondaryColor?: string;
   height?: number;
   emptyLabel?: string;
+  /** Ubah kunci ini untuk memutar ulang animasi sapuan garis kiri-ke-kanan. */
+  animationKey?: string | number;
 }
 
 interface Coord {
@@ -148,14 +157,34 @@ export function TrendLineChart({
   secondaryColor = theme.colors.accent,
   height = 178,
   emptyLabel = 'Belum ada riwayat tren 7 hari.',
+  animationKey,
 }: TrendLineChartProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const reduceMotion = useReducedMotion();
   const [plotWidth, setPlotWidth] = useState<number>(260);
   const [pillWidth, setPillWidth] = useState<number>(96);
   const [selectedIndex, setSelectedIndex] = useState<number>(() => {
     const hiIdx = points.findIndex((p) => p.highlight);
     return hiIdx >= 0 ? hiIdx : Math.max(0, points.length - 1);
   });
+  const pillTranslateX = useRef(new Animated.Value(0)).current;
+  const hasPositionedPillRef = useRef(false);
+  const revealProgress = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
+  const highlightOpacity = useRef(
+    new Animated.Value(reduceMotion ? 1 : 0)
+  ).current;
+  const pillRevealScale = useRef(
+    new Animated.Value(reduceMotion ? 1 : 0.9)
+  ).current;
+
+  const dataSignature = useMemo(
+    () =>
+      points
+        .map((p) => `${p.key}:${p.primaryValue},${p.secondaryValue}`)
+        .join('|'),
+    [points]
+  );
+  const replayKey = `${animationKey ?? ''}__${dataSignature}`;
 
   // Sinkronkan indeks terpilih saat rentang tanggal berubah
   useEffect(() => {
@@ -163,7 +192,95 @@ export function TrendLineChart({
     setSelectedIndex(hiIdx >= 0 ? hiIdx : Math.max(0, points.length - 1));
   }, [points]);
 
+  // Sapuan kiri-ke-kanan kedua garis bercahaya lalu munculkan pilar & pil sorot
+  useEffect(() => {
+    if (points.length === 0) {
+      return;
+    }
+    if (reduceMotion) {
+      revealProgress.setValue(1);
+      highlightOpacity.setValue(1);
+      pillRevealScale.setValue(1);
+      return;
+    }
+
+    revealProgress.setValue(0);
+    highlightOpacity.setValue(0);
+    pillRevealScale.setValue(0.9);
+
+    const anim = Animated.parallel([
+      Animated.timing(revealProgress, {
+        toValue: 1,
+        duration: 760,
+        easing: LINE_SWEEP_EASE,
+        useNativeDriver: true,
+      }),
+      Animated.timing(highlightOpacity, {
+        toValue: 1,
+        duration: 260,
+        delay: 480,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.timing(pillRevealScale, {
+        toValue: 1,
+        duration: 260,
+        delay: 480,
+        easing: EXP_OUT,
+        useNativeDriver: true,
+      }),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [
+    highlightOpacity,
+    pillRevealScale,
+    points.length,
+    reduceMotion,
+    replayKey,
+    revealProgress,
+  ]);
+
   const svgSupported = useMemo(() => isNativeSvgAvailable(), []);
+
+  const safeSelectedIdx =
+    points.length > 0
+      ? Math.min(Math.max(0, selectedIndex), points.length - 1)
+      : 0;
+  const sidePad =
+    points.length > 0
+      ? Math.max(14, plotWidth / (points.length * 2))
+      : 14;
+  const stepX =
+    points.length > 1
+      ? (plotWidth - sidePad * 2) / (points.length - 1)
+      : 0;
+  const activeX =
+    points.length <= 1 ? plotWidth / 2 : sidePad + safeSelectedIdx * stepX;
+
+  // Posisi horizontal pil putih mengambang tepat di atas pilar & aman dari tepi
+  const pillLeft = Math.max(
+    0,
+    Math.min(Math.max(0, plotWidth - pillWidth), activeX - pillWidth / 2)
+  );
+
+  useEffect(() => {
+    if (points.length === 0) {
+      return;
+    }
+    if (!hasPositionedPillRef.current || reduceMotion) {
+      hasPositionedPillRef.current = true;
+      pillTranslateX.setValue(pillLeft);
+      return;
+    }
+    pillTranslateX.stopAnimation();
+    Animated.timing(pillTranslateX, {
+      toValue: pillLeft,
+      duration: 210,
+      easing: EXP_OUT,
+      useNativeDriver: true,
+    }).start();
+  }, [pillLeft, pillTranslateX, points.length, reduceMotion]);
 
   if (points.length === 0) {
     return (
@@ -173,10 +290,6 @@ export function TrendLineChart({
     );
   }
 
-  const safeSelectedIdx = Math.min(
-    Math.max(0, selectedIndex),
-    points.length - 1
-  );
   const selectedPoint = points[safeSelectedIdx];
 
   const rawMax = points.reduce(
@@ -194,12 +307,6 @@ export function TrendLineChart({
   const svgHeight = Math.max(116, height - pillHeaderSpace);
   const drawableHeight = svgHeight - topPad - bottomPad;
   const baselineY = topPad + drawableHeight;
-  const sidePad = Math.max(14, plotWidth / (points.length * 2));
-
-  const stepX =
-    points.length > 1
-      ? (plotWidth - sidePad * 2) / (points.length - 1)
-      : 0;
 
   const valueToY = (val: number): number => {
     const clamped = Math.max(0, Math.min(scaleMax, val));
@@ -233,15 +340,8 @@ export function TrendLineChart({
   const activeSecondaryCoord = secondaryCoords[safeSelectedIdx];
 
   const pillarWidth = 28;
-  const activeX = activePrimaryCoord?.x ?? plotWidth / 2;
   const pillarTopY = 2;
   const pillarHeight = Math.max(24, baselineY - pillarTopY + 4);
-
-  // Posisi horizontal pil putih mengambang tepat di atas pilar & aman dari tepi
-  const pillLeft = Math.max(
-    0,
-    Math.min(Math.max(0, plotWidth - pillWidth), activeX - pillWidth / 2)
-  );
 
   const handlePlotLayout = (e: LayoutChangeEvent) => {
     const w = Math.floor(e.nativeEvent.layout.width);
@@ -260,6 +360,16 @@ export function TrendLineChart({
   const totalAreaGradId = `totalArea_${uid}`;
   const doneAreaGradId = `doneArea_${uid}`;
   const pillarGradId = `pillar_${uid}`;
+
+  // Tirai ganda GPU (useNativeDriver: true) untuk sapuan kiri -> kanan tanpa re-render SVG
+  const curtainX = revealProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-plotWidth, 0],
+  });
+  const counterCurtainX = revealProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [plotWidth, 0],
+  });
 
   return (
     <View style={styles.root}>
@@ -281,12 +391,21 @@ export function TrendLineChart({
 
         {/* Kanvas garis + pil mengambang + sumbu X */}
         <View style={styles.plotColumn} onLayout={handlePlotLayout}>
-          {/* Pil putih mengambang di atas pilar sorot */}
+          {/* Pil putih mengambang yang muncul lembut lalu meluncur mulus di atas pilar sorot */}
           <View style={[styles.floatingPillTrack, { height: pillHeaderSpace }]}>
             {selectedPoint ? (
-              <View
+              <Animated.View
                 onLayout={handlePillLayout}
-                style={[styles.floatingPill, { left: pillLeft }]}
+                style={[
+                  styles.floatingPill,
+                  {
+                    opacity: highlightOpacity,
+                    transform: [
+                      { translateX: pillTranslateX },
+                      { scale: pillRevealScale },
+                    ],
+                  },
+                ]}
                 accessible
                 accessibilityLiveRegion="polite"
                 accessibilityLabel={`${selectedPoint.tooltipTitle}: ${primaryLabel} ${selectedPoint.primaryValue}, ${secondaryLabel} ${selectedPoint.secondaryValue}`}
@@ -298,252 +417,307 @@ export function TrendLineChart({
                 <Text style={styles.floatingPillSecondary}>
                   {selectedPoint.secondaryValue} sls
                 </Text>
-              </View>
+              </Animated.View>
             ) : null}
           </View>
 
-          {/* Area Grafik SVG */}
+          {/* Area Grafik SVG dengan sapuan kiri-ke-kanan */}
           <View style={[styles.svgFrame, { height: svgHeight }]}>
             {svgSupported ? (
-              <Svg width={plotWidth} height={svgHeight}>
-                <Defs>
-                  <LinearGradient
-                    id={totalAreaGradId}
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <Stop
-                      offset="0%"
-                      stopColor={theme.colors.accent}
-                      stopOpacity="0.30"
-                    />
-                    <Stop
-                      offset="65%"
-                      stopColor={theme.colors.primary}
-                      stopOpacity="0.10"
-                    />
-                    <Stop
-                      offset="100%"
-                      stopColor={theme.colors.primary}
-                      stopOpacity="0"
-                    />
-                  </LinearGradient>
-
-                  <LinearGradient
-                    id={doneAreaGradId}
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <Stop
-                      offset="0%"
-                      stopColor={secondaryColor}
-                      stopOpacity="0.22"
-                    />
-                    <Stop
-                      offset="100%"
-                      stopColor={secondaryColor}
-                      stopOpacity="0"
-                    />
-                  </LinearGradient>
-
-                  <LinearGradient
-                    id={pillarGradId}
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <Stop
-                      offset="0%"
-                      stopColor={theme.colors.white}
-                      stopOpacity="0.28"
-                    />
-                    <Stop
-                      offset="55%"
-                      stopColor={theme.colors.primarySoft}
-                      stopOpacity="0.14"
-                    />
-                    <Stop
-                      offset="100%"
-                      stopColor={theme.colors.white}
-                      stopOpacity="0.04"
-                    />
-                  </LinearGradient>
-                </Defs>
-
-                {/* Garis kisi horizontal samar */}
-                <Line
-                  x1={0}
-                  y1={topPad}
-                  x2={plotWidth}
-                  y2={topPad}
-                  stroke={theme.colors.glass.divider}
-                  strokeWidth={1}
-                />
-                <Line
-                  x1={0}
-                  y1={topPad + drawableHeight / 2}
-                  x2={plotWidth}
-                  y2={topPad + drawableHeight / 2}
-                  stroke={theme.colors.glass.divider}
-                  strokeWidth={1}
-                />
-                <Line
-                  x1={0}
-                  y1={baselineY}
-                  x2={plotWidth}
-                  y2={baselineY}
-                  stroke={theme.colors.glass.divider}
-                  strokeWidth={1}
-                />
-
-                {/* Area gradasi di bawah garis */}
-                {primaryAreaPath ? (
-                  <Path d={primaryAreaPath} fill={`url(#${totalAreaGradId})`} />
-                ) : null}
-                {secondaryAreaPath ? (
-                  <Path
-                    d={secondaryAreaPath}
-                    fill={`url(#${doneAreaGradId})`}
+              <>
+                {/* Lapisan 1: Garis kisi horizontal stabil */}
+                <Svg
+                  width={plotWidth}
+                  height={svgHeight}
+                  style={StyleSheet.absoluteFill}
+                >
+                  <Line
+                    x1={0}
+                    y1={topPad}
+                    x2={plotWidth}
+                    y2={topPad}
+                    stroke={theme.colors.glass.divider}
+                    strokeWidth={1}
                   />
-                ) : null}
-
-                {/* Pilar kaca sorot vertikal pada titik terpilih */}
-                <Rect
-                  x={activeX - pillarWidth / 2}
-                  y={pillarTopY}
-                  width={pillarWidth}
-                  height={pillarHeight}
-                  rx={pillarWidth / 2}
-                  fill={`url(#${pillarGradId})`}
-                />
-
-                {/* Garis 2: Selesai (Vivid Cobalt + glow halus) */}
-                {secondaryPath ? (
-                  <>
-                    <Path
-                      d={secondaryPath}
-                      fill="none"
-                      stroke={secondaryColor}
-                      strokeWidth={5.5}
-                      strokeOpacity={0.26}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <Path
-                      d={secondaryPath}
-                      fill="none"
-                      stroke={secondaryColor}
-                      strokeWidth={2.2}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </>
-                ) : null}
-
-                {/* Garis 1: Total (Ice Canvas terang + glow halus) */}
-                {primaryPath ? (
-                  <>
-                    <Path
-                      d={primaryPath}
-                      fill="none"
-                      stroke={theme.colors.primarySoft}
-                      strokeWidth={6}
-                      strokeOpacity={0.22}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <Path
-                      d={primaryPath}
-                      fill="none"
-                      stroke={primaryColor}
-                      strokeWidth={2.4}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </>
-                ) : null}
-
-                {/* Titik aktif pada garis Selesai */}
-                {activeSecondaryCoord ? (
-                  <Circle
-                    cx={activeSecondaryCoord.x}
-                    cy={activeSecondaryCoord.y}
-                    r={4}
-                    fill={secondaryColor}
-                    stroke={theme.colors.white}
-                    strokeWidth={1.8}
+                  <Line
+                    x1={0}
+                    y1={topPad + drawableHeight / 2}
+                    x2={plotWidth}
+                    y2={topPad + drawableHeight / 2}
+                    stroke={theme.colors.glass.divider}
+                    strokeWidth={1}
                   />
-                ) : null}
+                  <Line
+                    x1={0}
+                    y1={baselineY}
+                    x2={plotWidth}
+                    y2={baselineY}
+                    stroke={theme.colors.glass.divider}
+                    strokeWidth={1}
+                  />
+                </Svg>
 
-                {/* Titik aktif bercahaya pada garis Total */}
-                {activePrimaryCoord ? (
-                  <>
-                    <Circle
-                      cx={activePrimaryCoord.x}
-                      cy={activePrimaryCoord.y}
-                      r={8}
-                      fill={theme.colors.white}
-                      fillOpacity={0.22}
+                {/* Lapisan 2: Area gradasi & kedua garis bercahaya tersapu mulus dari kiri ke kanan */}
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    StyleSheet.absoluteFill,
+                    styles.curtainMask,
+                    { transform: [{ translateX: curtainX }] },
+                  ]}
+                >
+                  <Animated.View
+                    style={[
+                      StyleSheet.absoluteFill,
+                      { transform: [{ translateX: counterCurtainX }] },
+                    ]}
+                  >
+                    <Svg width={plotWidth} height={svgHeight}>
+                      <Defs>
+                        <LinearGradient
+                          id={totalAreaGradId}
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="1"
+                        >
+                          <Stop
+                            offset="0%"
+                            stopColor={theme.colors.accent}
+                            stopOpacity="0.30"
+                          />
+                          <Stop
+                            offset="65%"
+                            stopColor={theme.colors.primary}
+                            stopOpacity="0.10"
+                          />
+                          <Stop
+                            offset="100%"
+                            stopColor={theme.colors.primary}
+                            stopOpacity="0"
+                          />
+                        </LinearGradient>
+
+                        <LinearGradient
+                          id={doneAreaGradId}
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="1"
+                        >
+                          <Stop
+                            offset="0%"
+                            stopColor={secondaryColor}
+                            stopOpacity="0.22"
+                          />
+                          <Stop
+                            offset="100%"
+                            stopColor={secondaryColor}
+                            stopOpacity="0"
+                          />
+                        </LinearGradient>
+                      </Defs>
+
+                      {primaryAreaPath ? (
+                        <Path
+                          d={primaryAreaPath}
+                          fill={`url(#${totalAreaGradId})`}
+                        />
+                      ) : null}
+                      {secondaryAreaPath ? (
+                        <Path
+                          d={secondaryAreaPath}
+                          fill={`url(#${doneAreaGradId})`}
+                        />
+                      ) : null}
+
+                      {/* Garis 2: Selesai (Vivid Cobalt + glow halus) */}
+                      {secondaryPath ? (
+                        <>
+                          <Path
+                            d={secondaryPath}
+                            fill="none"
+                            stroke={secondaryColor}
+                            strokeWidth={5.5}
+                            strokeOpacity={0.26}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                          <Path
+                            d={secondaryPath}
+                            fill="none"
+                            stroke={secondaryColor}
+                            strokeWidth={2.2}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </>
+                      ) : null}
+
+                      {/* Garis 1: Total (Ice Canvas terang + glow halus) */}
+                      {primaryPath ? (
+                        <>
+                          <Path
+                            d={primaryPath}
+                            fill="none"
+                            stroke={theme.colors.primarySoft}
+                            strokeWidth={6}
+                            strokeOpacity={0.22}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                          <Path
+                            d={primaryPath}
+                            fill="none"
+                            stroke={primaryColor}
+                            strokeWidth={2.4}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </>
+                      ) : null}
+                    </Svg>
+                  </Animated.View>
+                </Animated.View>
+
+                {/* Lapisan 3: Pilar kaca vertikal & titik aktif bercahaya muncul lembut */}
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    StyleSheet.absoluteFill,
+                    { opacity: highlightOpacity },
+                  ]}
+                >
+                  <Svg width={plotWidth} height={svgHeight}>
+                    <Defs>
+                      <LinearGradient
+                        id={pillarGradId}
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <Stop
+                          offset="0%"
+                          stopColor={theme.colors.white}
+                          stopOpacity="0.28"
+                        />
+                        <Stop
+                          offset="55%"
+                          stopColor={theme.colors.primarySoft}
+                          stopOpacity="0.14"
+                        />
+                        <Stop
+                          offset="100%"
+                          stopColor={theme.colors.white}
+                          stopOpacity="0.04"
+                        />
+                      </LinearGradient>
+                    </Defs>
+
+                    <Rect
+                      x={activeX - pillarWidth / 2}
+                      y={pillarTopY}
+                      width={pillarWidth}
+                      height={pillarHeight}
+                      rx={pillarWidth / 2}
+                      fill={`url(#${pillarGradId})`}
                     />
-                    <Circle
-                      cx={activePrimaryCoord.x}
-                      cy={activePrimaryCoord.y}
-                      r={4.2}
-                      fill={theme.colors.white}
-                    />
-                  </>
-                ) : null}
-              </Svg>
+
+                    {activeSecondaryCoord ? (
+                      <Circle
+                        cx={activeSecondaryCoord.x}
+                        cy={activeSecondaryCoord.y}
+                        r={4}
+                        fill={secondaryColor}
+                        stroke={theme.colors.white}
+                        strokeWidth={1.8}
+                      />
+                    ) : null}
+
+                    {activePrimaryCoord ? (
+                      <>
+                        <Circle
+                          cx={activePrimaryCoord.x}
+                          cy={activePrimaryCoord.y}
+                          r={8}
+                          fill={theme.colors.white}
+                          fillOpacity={0.22}
+                        />
+                        <Circle
+                          cx={activePrimaryCoord.x}
+                          cy={activePrimaryCoord.y}
+                          r={4.2}
+                          fill={theme.colors.white}
+                        />
+                      </>
+                    ) : null}
+                  </Svg>
+                </Animated.View>
+              </>
             ) : (
               /* Fallback aman bila APK dev build lama belum memiliki RNSVGSvgView */
-              <View style={styles.fallbackBarsRow}>
-                {points.map((p, idx) => {
-                  const isSel = idx === safeSelectedIdx;
-                  const h1 =
-                    p.primaryValue > 0
-                      ? Math.max(
-                          6,
-                          Math.round((p.primaryValue / scaleMax) * drawableHeight)
-                        )
-                      : 2;
-                  const h2 =
-                    p.secondaryValue > 0
-                      ? Math.max(
-                          6,
-                          Math.round(
-                            (p.secondaryValue / scaleMax) * drawableHeight
-                          )
-                        )
-                      : 2;
-                  return (
-                    <View
-                      key={p.key}
-                      style={[
-                        styles.fallbackCol,
-                        isSel ? styles.fallbackColActive : null,
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.fallbackBar,
-                          { height: h1, backgroundColor: primaryColor },
-                        ]}
-                      />
-                      <View
-                        style={[
-                          styles.fallbackBar,
-                          { height: h2, backgroundColor: secondaryColor },
-                        ]}
-                      />
-                    </View>
-                  );
-                })}
-              </View>
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  styles.curtainMask,
+                  { transform: [{ translateX: curtainX }] },
+                ]}
+              >
+                <Animated.View
+                  style={[
+                    StyleSheet.absoluteFill,
+                    { transform: [{ translateX: counterCurtainX }] },
+                  ]}
+                >
+                  <View style={styles.fallbackBarsRow}>
+                    {points.map((p, idx) => {
+                      const isSel = idx === safeSelectedIdx;
+                      const h1 =
+                        p.primaryValue > 0
+                          ? Math.max(
+                              6,
+                              Math.round(
+                                (p.primaryValue / scaleMax) * drawableHeight
+                              )
+                            )
+                          : 2;
+                      const h2 =
+                        p.secondaryValue > 0
+                          ? Math.max(
+                              6,
+                              Math.round(
+                                (p.secondaryValue / scaleMax) * drawableHeight
+                              )
+                            )
+                          : 2;
+                      return (
+                        <View
+                          key={p.key}
+                          style={[
+                            styles.fallbackCol,
+                            isSel ? styles.fallbackColActive : null,
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.fallbackBar,
+                              { height: h1, backgroundColor: primaryColor },
+                            ]}
+                          />
+                          <View
+                            style={[
+                              styles.fallbackBar,
+                              { height: h2, backgroundColor: secondaryColor },
+                            ]}
+                          />
+                        </View>
+                      );
+                    })}
+                  </View>
+                </Animated.View>
+              </Animated.View>
             )}
 
             {/* Lapisan sentuh interaktif untuk memilih titik tanggal mana pun */}
@@ -569,14 +743,16 @@ export function TrendLineChart({
             {points.map((p, idx) => {
               const isSel = idx === safeSelectedIdx;
               return (
-                <Pressable
+                <PressableScale
                   key={p.key}
                   onPress={() => setSelectedIndex(idx)}
                   hitSlop={4}
+                  scaleTo={0.91}
+                  containerStyle={styles.xAxisCell}
                   accessibilityRole="button"
                   accessibilityLabel={`Pilih ${p.tooltipTitle}`}
                   accessibilityState={{ selected: isSel }}
-                  style={styles.xAxisCell}
+                  style={styles.xAxisCellInner}
                 >
                   <View
                     style={[
@@ -594,7 +770,7 @@ export function TrendLineChart({
                       {p.label}
                     </Text>
                   </View>
-                </Pressable>
+                </PressableScale>
               );
             })}
           </View>
@@ -666,6 +842,7 @@ const styles = StyleSheet.create({
   floatingPill: {
     position: 'absolute',
     top: 2,
+    left: 0,
     minWidth: 96,
     flexDirection: 'row',
     alignItems: 'center',
@@ -699,6 +876,10 @@ const styles = StyleSheet.create({
   svgFrame: {
     width: '100%',
     position: 'relative',
+    overflow: 'hidden',
+  },
+  curtainMask: {
+    overflow: 'hidden',
   },
   touchOverlayRow: {
     position: 'absolute',
@@ -742,6 +923,10 @@ const styles = StyleSheet.create({
   xAxisCell: {
     flex: 1,
     alignItems: 'center',
+  },
+  xAxisCellInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   xLabelPill: {
     paddingHorizontal: 5,

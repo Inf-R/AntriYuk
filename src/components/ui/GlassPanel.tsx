@@ -29,7 +29,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import type { BlurTargetViewProps, BlurViewProps } from 'expo-blur';
-import { colors, motion, radii } from '@/lib/theme';
+import { colors, radii } from '@/lib/theme';
 import { useReducedMotion } from './useReducedMotion';
 
 interface ExpoBlurModuleShape {
@@ -254,12 +254,24 @@ export function GlassPanel({
       ? tokens.overlay
       : tokens.fallback;
 
-  const animateTo = (toValue: number) => {
-    if (reduceMotion) return;
+  const animatePressIn = () => {
+    if (reduceMotion || disabled) return;
+    scale.stopAnimation();
     Animated.timing(scale, {
-      toValue,
-      duration: motion.fast,
-      easing: Easing.out(Easing.quad),
+      toValue: 0.968,
+      duration: 95,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const animatePressOut = () => {
+    if (reduceMotion) return;
+    scale.stopAnimation();
+    Animated.spring(scale, {
+      toValue: 1,
+      speed: 28,
+      bounciness: 5,
       useNativeDriver: true,
     }).start();
   };
@@ -320,8 +332,8 @@ export function GlassPanel({
       <Animated.View style={[{ transform: [{ scale }] }, style]}>
         <Pressable
           onPress={onPress}
-          onPressIn={() => animateTo(motion.pressScale)}
-          onPressOut={() => animateTo(1)}
+          onPressIn={animatePressIn}
+          onPressOut={animatePressOut}
           disabled={disabled}
           accessibilityRole={accessibilityRole ?? 'button'}
           accessibilityLabel={accessibilityLabel}
@@ -334,7 +346,21 @@ export function GlassPanel({
             disabled ? styles.disabled : null,
           ]}
         >
-          {innerContent}
+          {({ pressed }) => (
+            <>
+              {innerContent}
+              {pressed && !disabled ? (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    StyleSheet.absoluteFill,
+                    styles.pressSheen,
+                    { borderRadius: radius },
+                  ]}
+                />
+              ) : null}
+            </>
+          )}
         </Pressable>
       </Animated.View>
     );
@@ -368,7 +394,10 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   pressed: {
-    opacity: 0.88,
+    opacity: 0.94,
+  },
+  pressSheen: {
+    backgroundColor: colors.glass.surfacePressed,
   },
   disabled: {
     opacity: 0.45,

@@ -26,8 +26,13 @@ export default function ProfilPemilikScreen() {
       dangerDescription="Menghapus akun akan menghapus profil pemilik, data usaha Anda, seluruh sesi antrean, serta tiket terkait secara permanen."
       dangerButtonA11y="Hapus akun dan data usaha secara permanen"
       deleteTriggerLabel="Hapus Akun & Data Usaha"
+      deleteImpactPoints={[
+        'Profil pemilik & akses login',
+        'Data usaha Anda',
+        'Seluruh sesi antrean & riwayat tiket terkait',
+      ]}
       modalDeleteTitle="Hapus Akun & Usaha Permanen?"
-      modalDeleteDescription="Tindakan ini bersifat permanen dan tidak dapat dibatalkan."
+      modalDeleteDescription="Tindakan ini tidak dapat dibatalkan."
       onBack={handleBackFromOnboarding}
       backAccessibilityLabel="Kembali ke pendaftaran usaha"
       variant="glass"

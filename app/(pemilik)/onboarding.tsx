@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -25,6 +24,7 @@ import {
   GlassAmbientBackdrop,
   GlassPanel,
   Icon,
+  PressableScale,
   Stepper,
 } from '@/components/ui';
 
@@ -212,23 +212,23 @@ export default function OnboardingPemilikScreen() {
                   {BUSINESS_CATEGORIES.map((item) => {
                     const selected = category === item.value;
                     return (
-                      <Pressable
+                      <PressableScale
                         key={item.value}
                         onPress={() => setCategory(item.value)}
                         disabled={isSubmitting}
                         hitSlop={4}
+                        scaleTo={0.94}
                         accessibilityRole="button"
                         accessibilityLabel={`Kategori ${item.label}`}
                         accessibilityState={{
                           selected,
                           disabled: isSubmitting,
                         }}
-                        style={({ pressed }) => [
+                        style={[
                           styles.categoryGlassChip,
                           selected
                             ? styles.categoryGlassChipActive
                             : styles.categoryGlassChipInactive,
-                          pressed ? styles.pressedOpacity : null,
                           isSubmitting ? styles.disabledOpacity : null,
                         ]}
                       >
@@ -249,7 +249,7 @@ export default function OnboardingPemilikScreen() {
                         >
                           {item.label}
                         </Text>
-                      </Pressable>
+                      </PressableScale>
                     );
                   })}
                 </View>
@@ -337,20 +337,21 @@ export default function OnboardingPemilikScreen() {
           </GlassPanel>
 
           {/* CTA SIMPAN & BUKA DASBOR */}
-          <Pressable
+          <PressableScale
             onPress={() => {
               void handleSubmit();
             }}
             disabled={isActionDisabled}
+            scaleTo={0.965}
+            pressedOpacity={0.92}
             accessibilityRole="button"
             accessibilityLabel="Simpan data usaha dan buka dasbor"
             accessibilityState={{
               disabled: isActionDisabled,
               busy: isSubmitting,
             }}
-            style={({ pressed }) => [
+            style={[
               styles.submitCtaPill,
-              pressed ? styles.pressedOpacity : null,
               isActionDisabled && !isSubmitting
                 ? styles.disabledOpacity
                 : null,
@@ -368,7 +369,7 @@ export default function OnboardingPemilikScreen() {
                 />
               </>
             )}
-          </Pressable>
+          </PressableScale>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>

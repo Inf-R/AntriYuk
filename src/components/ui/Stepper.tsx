@@ -15,8 +15,9 @@
  *   />
  */
 import React from 'react';
-import { Pressable, StyleProp, StyleSheet, Text, TextInput, View, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, Text, TextInput, View, ViewStyle } from 'react-native';
 import { colors, fonts, radii, sizes, spacing, typography } from '@/lib/theme';
+import { AnimatedPopIn, PressableScale } from './GlassMotion';
 import { Icon } from './Icon';
 
 export interface StepperProps {
@@ -96,9 +97,10 @@ export function Stepper({
       <View
         style={[styles.controlBar, isGlass ? styles.controlBarGlass : null]}
       >
-        <Pressable
+        <PressableScale
           onPress={handleDecrement}
           disabled={!canDecrement}
+          scaleTo={0.91}
           accessibilityRole="button"
           accessibilityLabel={`Kurangi ${label}`}
           accessibilityState={{ disabled: !canDecrement }}
@@ -118,9 +120,15 @@ export function Stepper({
           ]}
         >
           <Icon name="remove" size={20} color={decrementIconColor} />
-        </Pressable>
+        </PressableScale>
 
-        <View style={styles.centerBox}>
+        <AnimatedPopIn
+          triggerKey={valueText}
+          offsetY={0}
+          fromScale={1.07}
+          duration={150}
+          style={styles.centerBox}
+        >
           <TextInput
             value={valueText}
             onChangeText={(val) => onChangeText(val.replace(/\D/g, ''))}
@@ -137,11 +145,12 @@ export function Stepper({
               {unit}
             </Text>
           ) : null}
-        </View>
+        </AnimatedPopIn>
 
-        <Pressable
+        <PressableScale
           onPress={handleIncrement}
           disabled={!canIncrement}
+          scaleTo={0.91}
           accessibilityRole="button"
           accessibilityLabel={`Tambah ${label}`}
           accessibilityState={{ disabled: !canIncrement }}
@@ -157,7 +166,7 @@ export function Stepper({
           ]}
         >
           <Icon name="add" size={20} color={incrementIconColor} />
-        </Pressable>
+        </PressableScale>
       </View>
     </View>
   );

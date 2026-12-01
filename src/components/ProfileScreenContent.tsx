@@ -29,6 +29,8 @@ import {
 } from '@/lib/validation';
 import { theme } from '@/lib/theme';
 import {
+  AnimatedSheetContent,
+  AnimatedSnackbar,
   Banner,
   Button,
   Card,
@@ -40,6 +42,7 @@ import {
   type IconName,
   Input,
   ListRow,
+  PressableScale,
   Screen,
   ScreenHeader,
   Skeleton,
@@ -56,6 +59,8 @@ export interface ProfileScreenContentProps {
   dangerButtonA11y: string;
   /** Label ringkas pemicu hapus akun pada varian glass. */
   deleteTriggerLabel?: string;
+  /** Poin ringkas dampak penghapusan akun yang ditampilkan di bottom sheet konfirmasi. */
+  deleteImpactPoints?: readonly string[];
   modalDeleteTitle: string;
   modalDeleteDescription: string;
   onBack?: () => void;
@@ -67,6 +72,12 @@ export interface ProfileScreenContentProps {
 }
 
 const SNACKBAR_AUTO_HIDE_MS = 4000;
+const DISPLAY_NAME_MAX_LENGTH = 50;
+const DEFAULT_DELETE_IMPACT_POINTS: readonly string[] = [
+  'Profil pemilik & akses login',
+  'Data usaha Anda',
+  'Seluruh sesi antrean & riwayat tiket terkait',
+];
 const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
 
 interface LoginMethodSummary {
@@ -144,6 +155,7 @@ export function ProfileScreenContent({
   dangerDescription,
   dangerButtonA11y,
   deleteTriggerLabel = 'Hapus Akun & Data Usaha',
+  deleteImpactPoints = DEFAULT_DELETE_IMPACT_POINTS,
   modalDeleteTitle,
   modalDeleteDescription,
   onBack,
@@ -442,16 +454,14 @@ export function ProfileScreenContent({
                 <Text style={glassStyles.errorDesc}>
                   Data profil tidak dapat dimuat saat ini.
                 </Text>
-                <Pressable
+                <PressableScale
                   onPress={() => {
                     void refreshUserContext();
                   }}
+                  scaleTo={0.96}
                   accessibilityRole="button"
                   accessibilityLabel="Muat ulang profil"
-                  style={({ pressed }) => [
-                    glassStyles.whitePillBtn,
-                    pressed ? glassStyles.pressedOpacity : null,
-                  ]}
+                  style={glassStyles.whitePillBtn}
                 >
                   <Icon
                     name="refresh-outline"
@@ -459,7 +469,7 @@ export function ProfileScreenContent({
                     color={theme.colors.glass.ctaText}
                   />
                   <Text style={glassStyles.whitePillBtnText}>Coba Lagi</Text>
-                </Pressable>
+                </PressableScale>
               </View>
             </GlassPanel>
           </View>
@@ -599,15 +609,15 @@ export function ProfileScreenContent({
               </View>
 
               {/* Kolom Kanan: Tombol Ikon Edit Nama Tampilan */}
-              <Pressable
+              <PressableScale
                 onPress={handleOpenEditNameModal}
                 disabled={!isOnline || isBusy}
+                scaleTo={0.89}
                 accessibilityRole="button"
                 accessibilityLabel="Ubah nama tampilan profil"
                 accessibilityState={{ disabled: !isOnline || isBusy }}
-                style={({ pressed }) => [
+                style={[
                   glassStyles.editIconHitbox,
-                  pressed ? glassStyles.pressedOpacity : null,
                   !isOnline || isBusy ? glassStyles.disabledOpacity : null,
                 ]}
               >
@@ -618,7 +628,7 @@ export function ProfileScreenContent({
                     color={theme.colors.glass.textPrimary}
                   />
                 </View>
-              </Pressable>
+              </PressableScale>
             </View>
           </GlassPanel>
 
@@ -635,9 +645,11 @@ export function ProfileScreenContent({
               radius={22}
               padding={0}
             >
-              <Pressable
+              <PressableScale
                 onPress={handleOpenSecurityModal}
                 disabled={isBusy}
+                scaleTo={0.985}
+                pressedOpacity={0.95}
                 accessibilityRole="button"
                 accessibilityLabel={`Keamanan dan Login, ${loginSummary.subtitle}`}
                 accessibilityState={{ disabled: isBusy }}
@@ -666,11 +678,13 @@ export function ProfileScreenContent({
                   size={18}
                   color={theme.colors.glass.textMuted}
                 />
-              </Pressable>
+              </PressableScale>
 
-              <Pressable
+              <PressableScale
                 onPress={() => router.push('/kebijakan-privasi')}
                 disabled={isBusy}
+                scaleTo={0.985}
+                pressedOpacity={0.95}
                 accessibilityRole="button"
                 accessibilityLabel="Baca Kebijakan Privasi AntriYuk"
                 accessibilityState={{ disabled: isBusy }}
@@ -698,7 +712,7 @@ export function ProfileScreenContent({
                   size={18}
                   color={theme.colors.glass.textMuted}
                 />
-              </Pressable>
+              </PressableScale>
             </GlassPanel>
           </View>
 
@@ -733,15 +747,15 @@ export function ProfileScreenContent({
             </GlassPanel>
 
             <View style={glassStyles.lowPriorityFooter}>
-              <Pressable
+              <PressableScale
                 onPress={handleOpenDeleteModal}
                 disabled={!isOnline || isBusy}
+                scaleTo={0.95}
                 accessibilityRole="button"
                 accessibilityLabel={dangerButtonA11y}
                 accessibilityState={{ disabled: !isOnline || isBusy }}
-                style={({ pressed }) => [
+                style={[
                   glassStyles.deleteTextTrigger,
-                  pressed ? glassStyles.pressedOpacity : null,
                   !isOnline || isBusy ? glassStyles.disabledOpacity : null,
                 ]}
               >
@@ -758,7 +772,7 @@ export function ProfileScreenContent({
                   size={14}
                   color={theme.colors.glass.statusDangerAccent}
                 />
-              </Pressable>
+              </PressableScale>
 
               <Text style={glassStyles.appVersionText}>
                 Versi {APP_VERSION}
@@ -784,7 +798,7 @@ export function ProfileScreenContent({
             accessibilityLiveRegion="polite"
             accessibilityRole="alert"
           >
-            <View
+            <AnimatedSnackbar
               style={[
                 glassStyles.snackbarPill,
                 reduceTransparency ? glassStyles.sheetSolid : null,
@@ -796,9 +810,10 @@ export function ProfileScreenContent({
                 color={theme.colors.glass.statusOpenDot}
               />
               <Text style={glassStyles.snackbarText}>{successMessage}</Text>
-              <Pressable
+              <PressableScale
                 onPress={() => setSuccessMessage(null)}
                 hitSlop={10}
+                scaleTo={0.9}
                 accessibilityRole="button"
                 accessibilityLabel="Tutup notifikasi"
                 style={glassStyles.snackbarClose}
@@ -808,8 +823,8 @@ export function ProfileScreenContent({
                   size={18}
                   color={theme.colors.glass.textPrimary}
                 />
-              </Pressable>
-            </View>
+              </PressableScale>
+            </AnimatedSnackbar>
           </View>
         ) : null}
 
@@ -837,7 +852,8 @@ export function ProfileScreenContent({
               }}
               accessibilityLabel="Tutup lembar ubah nama"
             />
-            <View
+            <AnimatedSheetContent
+              visible={showEditNameModal}
               style={[
                 glassStyles.glassSheet,
                 reduceTransparency ? glassStyles.sheetSolid : null,
@@ -853,22 +869,22 @@ export function ProfileScreenContent({
                       style={glassStyles.sheetTitleSans}
                       accessibilityRole="header"
                     >
-                      Ubah
+                      Ubah Nama
                     </Text>
-                    <Text style={glassStyles.sheetTitleSerif}>Nama</Text>
+                    <Text style={glassStyles.sheetTitleSerif}>Tampilan</Text>
                   </View>
-                  <Text style={glassStyles.sheetDesc}>
-                    Nama ini ditampilkan pada kartu profil serta saat antrean
-                    Anda dipanggil.
+                  <Text style={glassStyles.sheetDesc} numberOfLines={1}>
+                    Ditampilkan pada kartu profil dan panggilan antrean.
                   </Text>
                 </View>
-                <Pressable
+                <PressableScale
                   onPress={() => {
                     if (!savingName) {
                       setShowEditNameModal(false);
                     }
                   }}
                   hitSlop={8}
+                  scaleTo={0.9}
                   accessibilityRole="button"
                   accessibilityLabel="Tutup"
                   style={glassStyles.sheetCloseBtn}
@@ -878,7 +894,7 @@ export function ProfileScreenContent({
                     size={20}
                     color={theme.colors.glass.textPrimary}
                   />
-                </Pressable>
+                </PressableScale>
               </View>
 
               {editNameError ? (
@@ -896,7 +912,20 @@ export function ProfileScreenContent({
               ) : null}
 
               <View style={glassStyles.darkFieldGroup}>
-                <Text style={glassStyles.darkFieldLabel}>Nama Tampilan</Text>
+                <View style={glassStyles.darkFieldLabelRow}>
+                  <Text style={glassStyles.darkFieldLabel}>Nama Tampilan</Text>
+                  <Text
+                    style={[
+                      glassStyles.charCounterText,
+                      displayNameInput.length >= DISPLAY_NAME_MAX_LENGTH
+                        ? glassStyles.charCounterLimit
+                        : null,
+                    ]}
+                    accessibilityLabel={`${displayNameInput.length} dari ${DISPLAY_NAME_MAX_LENGTH} karakter`}
+                  >
+                    {displayNameInput.length}/{DISPLAY_NAME_MAX_LENGTH}
+                  </Text>
+                </View>
                 <View
                   style={[
                     glassStyles.darkFieldShell,
@@ -922,7 +951,7 @@ export function ProfileScreenContent({
                     placeholderTextColor={theme.colors.glass.textMuted}
                     selectionColor={theme.colors.accent}
                     cursorColor={theme.colors.glass.textPrimary}
-                    maxLength={50}
+                    maxLength={DISPLAY_NAME_MAX_LENGTH}
                     autoCapitalize="words"
                     editable={!savingName}
                     accessibilityLabel="Kolom nama tampilan baru"
@@ -931,21 +960,38 @@ export function ProfileScreenContent({
                 </View>
               </View>
 
-              <View style={glassStyles.sheetActions}>
-                <Pressable
+              <View style={glassStyles.sheetHorizontalActions}>
+                <PressableScale
+                  onPress={() => setShowEditNameModal(false)}
+                  disabled={savingName}
+                  scaleTo={0.96}
+                  containerStyle={glassStyles.sheetActionNarrow}
+                  accessibilityRole="button"
+                  accessibilityLabel="Batalkan perubahan nama tampilan"
+                  style={[
+                    glassStyles.secondaryGlassPillBtn,
+                    savingName ? glassStyles.disabledOpacity : null,
+                  ]}
+                >
+                  <Text style={glassStyles.secondaryGlassPillText}>Batal</Text>
+                </PressableScale>
+
+                <PressableScale
                   onPress={() => {
                     void handleSaveDisplayName();
                   }}
                   disabled={!canSaveName}
+                  scaleTo={0.965}
+                  pressedOpacity={0.92}
+                  containerStyle={glassStyles.sheetActionWide}
                   accessibilityRole="button"
                   accessibilityLabel="Simpan perubahan nama tampilan"
                   accessibilityState={{
                     disabled: !canSaveName,
                     busy: savingName,
                   }}
-                  style={({ pressed }) => [
+                  style={[
                     glassStyles.whitePillBtn,
-                    pressed ? glassStyles.pressedOpacity : null,
                     !canSaveName && !savingName
                       ? glassStyles.disabledOpacity
                       : null,
@@ -956,31 +1002,16 @@ export function ProfileScreenContent({
                   ) : (
                     <>
                       <Icon
-                        name="checkmark-circle-outline"
+                        name="checkmark-outline"
                         size={18}
                         color={theme.colors.glass.ctaText}
                       />
-                      <Text style={glassStyles.whitePillBtnText}>
-                        Simpan Nama
-                      </Text>
+                      <Text style={glassStyles.whitePillBtnText}>Simpan</Text>
                     </>
                   )}
-                </Pressable>
-
-                <Pressable
-                  onPress={() => setShowEditNameModal(false)}
-                  disabled={savingName}
-                  accessibilityRole="button"
-                  accessibilityLabel="Batalkan perubahan nama tampilan"
-                  style={({ pressed }) => [
-                    glassStyles.sheetCancelBtn,
-                    pressed ? glassStyles.pressedOpacity : null,
-                  ]}
-                >
-                  <Text style={glassStyles.sheetCancelText}>Batal</Text>
-                </Pressable>
+                </PressableScale>
               </View>
-            </View>
+            </AnimatedSheetContent>
           </KeyboardAvoidingView>
         </Modal>
 
@@ -1008,7 +1039,8 @@ export function ProfileScreenContent({
               }}
               accessibilityLabel="Tutup lembar keamanan dan login"
             />
-            <View
+            <AnimatedSheetContent
+              visible={showSecurityModal}
               style={[
                 glassStyles.glassSheet,
                 reduceTransparency ? glassStyles.sheetSolid : null,
@@ -1032,13 +1064,14 @@ export function ProfileScreenContent({
                     Ringkasan metode masuk dan keamanan akses akun Anda.
                   </Text>
                 </View>
-                <Pressable
+                <PressableScale
                   onPress={() => {
                     if (!savingPassword) {
                       setShowSecurityModal(false);
                     }
                   }}
                   hitSlop={8}
+                  scaleTo={0.9}
                   accessibilityRole="button"
                   accessibilityLabel="Tutup"
                   style={glassStyles.sheetCloseBtn}
@@ -1048,7 +1081,7 @@ export function ProfileScreenContent({
                     size={20}
                     color={theme.colors.glass.textPrimary}
                   />
-                </Pressable>
+                </PressableScale>
               </View>
 
               {/* Ringkasan Identitas Login */}
@@ -1256,20 +1289,21 @@ export function ProfileScreenContent({
                     </View>
 
                     <View style={glassStyles.sheetActions}>
-                      <Pressable
+                      <PressableScale
                         onPress={() => {
                           void handleSavePassword();
                         }}
                         disabled={!canSavePassword}
+                        scaleTo={0.965}
+                        pressedOpacity={0.92}
                         accessibilityRole="button"
                         accessibilityLabel="Simpan kata sandi baru"
                         accessibilityState={{
                           disabled: !canSavePassword,
                           busy: savingPassword,
                         }}
-                        style={({ pressed }) => [
+                        style={[
                           glassStyles.whitePillBtn,
-                          pressed ? glassStyles.pressedOpacity : null,
                           !canSavePassword && !savingPassword
                             ? glassStyles.disabledOpacity
                             : null,
@@ -1291,39 +1325,38 @@ export function ProfileScreenContent({
                             </Text>
                           </>
                         )}
-                      </Pressable>
+                      </PressableScale>
 
-                      <Pressable
+                      <PressableScale
                         onPress={() => {
                           setShowPasswordForm(false);
                           setPasswordError(null);
                         }}
                         disabled={savingPassword}
+                        scaleTo={0.97}
                         accessibilityRole="button"
                         accessibilityLabel="Batalkan ubah kata sandi"
-                        style={({ pressed }) => [
-                          glassStyles.sheetCancelBtn,
-                          pressed ? glassStyles.pressedOpacity : null,
-                        ]}
+                        style={glassStyles.sheetCancelBtn}
                       >
                         <Text style={glassStyles.sheetCancelText}>Batal</Text>
-                      </Pressable>
+                      </PressableScale>
                     </View>
                   </>
                 ) : (
                   <View style={glassStyles.sheetActions}>
-                    <Pressable
+                    <PressableScale
                       onPress={() => {
                         setPasswordError(null);
                         setShowPasswordForm(true);
                       }}
                       disabled={!isOnline}
+                      scaleTo={0.965}
+                      pressedOpacity={0.92}
                       accessibilityRole="button"
                       accessibilityLabel="Ubah kata sandi akun"
                       accessibilityState={{ disabled: !isOnline }}
-                      style={({ pressed }) => [
+                      style={[
                         glassStyles.whitePillBtn,
-                        pressed ? glassStyles.pressedOpacity : null,
                         !isOnline ? glassStyles.disabledOpacity : null,
                       ]}
                     >
@@ -1335,19 +1368,17 @@ export function ProfileScreenContent({
                       <Text style={glassStyles.whitePillBtnText}>
                         Ubah Kata Sandi
                       </Text>
-                    </Pressable>
+                    </PressableScale>
 
-                    <Pressable
+                    <PressableScale
                       onPress={() => setShowSecurityModal(false)}
+                      scaleTo={0.97}
                       accessibilityRole="button"
                       accessibilityLabel="Tutup lembar keamanan"
-                      style={({ pressed }) => [
-                        glassStyles.sheetCancelBtn,
-                        pressed ? glassStyles.pressedOpacity : null,
-                      ]}
+                      style={glassStyles.sheetCancelBtn}
                     >
                       <Text style={glassStyles.sheetCancelText}>Tutup</Text>
-                    </Pressable>
+                    </PressableScale>
                   </View>
                 )
               ) : (
@@ -1356,20 +1387,19 @@ export function ProfileScreenContent({
                     Keamanan kata sandi dikelola langsung oleh penyedia akun{' '}
                     {loginSummary.methodLabel} Anda.
                   </Text>
-                  <Pressable
+                  <PressableScale
                     onPress={() => setShowSecurityModal(false)}
+                    scaleTo={0.965}
+                    pressedOpacity={0.92}
                     accessibilityRole="button"
                     accessibilityLabel="Tutup lembar keamanan"
-                    style={({ pressed }) => [
-                      glassStyles.whitePillBtn,
-                      pressed ? glassStyles.pressedOpacity : null,
-                    ]}
+                    style={glassStyles.whitePillBtn}
                   >
                     <Text style={glassStyles.whitePillBtnText}>Mengerti</Text>
-                  </Pressable>
+                  </PressableScale>
                 </View>
               )}
-            </View>
+            </AnimatedSheetContent>
           </KeyboardAvoidingView>
         </Modal>
 
@@ -1397,7 +1427,8 @@ export function ProfileScreenContent({
               }}
               accessibilityLabel="Tutup lembar konfirmasi hapus akun"
             />
-            <View
+            <AnimatedSheetContent
+              visible={showDeleteModal}
               style={[
                 glassStyles.glassSheet,
                 glassStyles.glassSheetDanger,
@@ -1408,24 +1439,34 @@ export function ProfileScreenContent({
               <View style={glassStyles.sheetHandle} />
 
               <View style={glassStyles.sheetHeaderRow}>
-                <View style={glassStyles.sheetTitleWrap}>
-                  <Text
-                    style={glassStyles.sheetDeleteTitle}
-                    accessibilityRole="header"
-                  >
-                    {modalDeleteTitle}
-                  </Text>
-                  <Text style={glassStyles.sheetDesc}>
-                    {modalDeleteDescription}
-                  </Text>
+                <View style={glassStyles.deleteHeaderLeft}>
+                  <View style={glassStyles.deleteWarnBadge}>
+                    <Icon
+                      name="warning-outline"
+                      size={20}
+                      color={theme.colors.glass.statusDangerAccent}
+                    />
+                  </View>
+                  <View style={glassStyles.sheetTitleWrap}>
+                    <Text
+                      style={glassStyles.sheetDeleteTitle}
+                      accessibilityRole="header"
+                    >
+                      {modalDeleteTitle}
+                    </Text>
+                    <Text style={glassStyles.sheetDesc}>
+                      {modalDeleteDescription}
+                    </Text>
+                  </View>
                 </View>
-                <Pressable
+                <PressableScale
                   onPress={() => {
                     if (!deleting) {
                       setShowDeleteModal(false);
                     }
                   }}
                   hitSlop={8}
+                  scaleTo={0.9}
                   accessibilityRole="button"
                   accessibilityLabel="Tutup"
                   style={glassStyles.sheetCloseBtn}
@@ -1435,30 +1476,23 @@ export function ProfileScreenContent({
                     size={20}
                     color={theme.colors.glass.textPrimary}
                   />
-                </Pressable>
+                </PressableScale>
               </View>
 
-              {/* Detail peringatan penghapusan yang dipindahkan ke dalam bottom sheet */}
+              {/* Ringkasan dampak permanen dalam format poin singkat */}
               <View style={glassStyles.sheetDangerCallout}>
-                <View style={glassStyles.sheetDangerCalloutHeader}>
-                  <Icon
-                    name="warning-outline"
-                    size={16}
-                    color={theme.colors.glass.statusDangerAccent}
-                  />
-                  <Text style={glassStyles.sheetDangerCalloutTitle}>
-                    {dangerTitle}
-                  </Text>
-                </View>
-                <Text style={glassStyles.sheetDangerCalloutDesc}>
-                  {dangerDescription}
+                <Text style={glassStyles.sheetDangerCalloutTitle}>
+                  Data yang akan dihapus permanen:
                 </Text>
+                <View style={glassStyles.impactList}>
+                  {deleteImpactPoints.map((point) => (
+                    <View key={point} style={glassStyles.impactRow}>
+                      <View style={glassStyles.impactBullet} />
+                      <Text style={glassStyles.impactText}>{point}</Text>
+                    </View>
+                  ))}
+                </View>
               </View>
-
-              <Text style={glassStyles.sheetInstruction}>
-                Ketik <Text style={glassStyles.sheetKeyword}>HAPUS</Text> dengan
-                huruf kapital di bawah ini untuk mengonfirmasi:
-              </Text>
 
               {deleteError ? (
                 <View
@@ -1475,6 +1509,10 @@ export function ProfileScreenContent({
               ) : null}
 
               <View style={glassStyles.darkFieldGroup}>
+                <Text style={glassStyles.sheetInstruction}>
+                  Ketik <Text style={glassStyles.sheetKeyword}>HAPUS</Text>{' '}
+                  untuk mengonfirmasi
+                </Text>
                 <View
                   style={[
                     glassStyles.darkFieldShell,
@@ -1487,35 +1525,42 @@ export function ProfileScreenContent({
                     onChangeText={setConfirmText}
                     onFocus={() => setConfirmFocused(true)}
                     onBlur={() => setConfirmFocused(false)}
-                    placeholder="Ketik HAPUS"
+                    placeholder="HAPUS"
                     placeholderTextColor={theme.colors.glass.textMuted}
                     selectionColor={theme.colors.glass.statusDangerAccent}
                     cursorColor={theme.colors.glass.textPrimary}
                     autoCapitalize="characters"
                     autoCorrect={false}
                     editable={!deleting}
-                    accessibilityLabel="Kolom konfirmasi ketik HAPUS"
+                    accessibilityLabel="Ketik HAPUS untuk mengonfirmasi"
                     style={glassStyles.darkTextInput}
                   />
+                  {confirmParsed.success ? (
+                    <Icon
+                      name="checkmark-circle"
+                      size={18}
+                      color={theme.colors.glass.statusOpenDot}
+                    />
+                  ) : null}
                 </View>
               </View>
 
               <View style={glassStyles.sheetActions}>
-                <Pressable
+                <PressableScale
                   onPress={() => {
                     void handleConfirmDeleteAccount();
                   }}
                   disabled={!canConfirmDelete}
+                  scaleTo={0.965}
                   accessibilityRole="button"
                   accessibilityLabel="Konfirmasi hapus akun permanen"
                   accessibilityState={{
                     disabled: !canConfirmDelete,
                     busy: deleting,
                   }}
-                  style={({ pressed }) => [
+                  style={[
                     glassStyles.dangerPillBtn,
                     glassStyles.dangerPillBtnLg,
-                    pressed ? glassStyles.pressedOpacity : null,
                     !canConfirmDelete && !deleting
                       ? glassStyles.disabledOpacity
                       : null,
@@ -1533,26 +1578,29 @@ export function ProfileScreenContent({
                         color={theme.colors.glass.statusDangerText}
                       />
                       <Text style={glassStyles.dangerPillText}>
-                        Hapus Akun Selamanya
+                        Hapus Akun Permanen
                       </Text>
                     </>
                   )}
-                </Pressable>
+                </PressableScale>
 
-                <Pressable
+                <PressableScale
                   onPress={() => setShowDeleteModal(false)}
                   disabled={deleting}
+                  scaleTo={0.97}
                   accessibilityRole="button"
                   accessibilityLabel="Batalkan penghapusan akun"
-                  style={({ pressed }) => [
-                    glassStyles.sheetCancelBtn,
-                    pressed ? glassStyles.pressedOpacity : null,
+                  style={[
+                    glassStyles.secondaryGlassPillBtn,
+                    deleting ? glassStyles.disabledOpacity : null,
                   ]}
                 >
-                  <Text style={glassStyles.sheetCancelText}>Batal</Text>
-                </Pressable>
+                  <Text style={glassStyles.secondaryGlassPillText}>
+                    Batalkan
+                  </Text>
+                </PressableScale>
               </View>
-            </View>
+            </AnimatedSheetContent>
           </KeyboardAvoidingView>
         </Modal>
       </View>
@@ -2399,35 +2447,60 @@ const glassStyles = StyleSheet.create({
     borderColor: theme.colors.glass.statusDangerBorder,
     borderRadius: theme.radii.tile,
     padding: theme.spacing.md,
-    gap: 6,
-    marginBottom: theme.spacing.md,
+    gap: 8,
+    marginBottom: theme.spacing.lg,
   },
-  sheetDangerCalloutHeader: {
+  deleteHeaderLeft: {
+    flex: 1,
     flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: theme.spacing.md,
+  },
+  deleteWarnBadge: {
+    width: 42,
+    height: 42,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.statusDangerBg,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.statusDangerBorder,
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    marginTop: 2,
   },
   sheetDangerCalloutTitle: {
     fontFamily: theme.fonts.sansBold,
-    fontSize: 13,
-    color: theme.colors.glass.statusDangerText,
-    flex: 1,
-  },
-  sheetDangerCalloutDesc: {
-    fontFamily: theme.fonts.sansRegular,
     fontSize: 12,
+    color: theme.colors.glass.statusDangerText,
+  },
+  impactList: {
+    gap: 6,
+  },
+  impactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  impactBullet: {
+    width: 5,
+    height: 5,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.statusDangerAccent,
+  },
+  impactText: {
+    flex: 1,
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 13,
     lineHeight: 18,
-    color: theme.colors.glass.textSecondary,
+    color: theme.colors.glass.textPrimary,
   },
   sheetInstruction: {
-    fontFamily: theme.fonts.sansRegular,
+    fontFamily: theme.fonts.sansMedium,
     fontSize: 13,
-    lineHeight: 19,
+    lineHeight: 18,
     color: theme.colors.glass.textPrimary,
-    marginBottom: theme.spacing.sm,
   },
   sheetKeyword: {
-    fontFamily: theme.fonts.sansBold,
+    fontFamily: theme.fonts.sansExtraBold,
     color: theme.colors.glass.statusDangerText,
   },
   sheetErrorBox: {
@@ -2457,10 +2530,26 @@ const glassStyles = StyleSheet.create({
     gap: 6,
     marginBottom: theme.spacing.md,
   },
+  darkFieldLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: theme.spacing.sm,
+  },
   darkFieldLabel: {
     fontFamily: theme.fonts.sansSemiBold,
     fontSize: 13,
     color: theme.colors.glass.textPrimary,
+  },
+  charCounterText: {
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.glass.textMuted,
+    fontVariant: ['tabular-nums'],
+  },
+  charCounterLimit: {
+    color: theme.colors.glass.statusWarningAccent,
   },
   darkFieldShell: {
     minHeight: theme.sizes.inputHeight,
@@ -2491,6 +2580,32 @@ const glassStyles = StyleSheet.create({
   },
   sheetActions: {
     gap: theme.spacing.sm,
+  },
+  sheetHorizontalActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm + 2,
+  },
+  sheetActionNarrow: {
+    flex: 1,
+  },
+  sheetActionWide: {
+    flex: 1.65,
+  },
+  secondaryGlassPillBtn: {
+    minHeight: 54,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.glass.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.glass.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: theme.spacing.lg,
+  },
+  secondaryGlassPillText: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 15,
+    color: theme.colors.glass.textPrimary,
   },
   sheetCancelBtn: {
     minHeight: theme.sizes.touchMin,

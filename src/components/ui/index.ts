@@ -60,6 +60,18 @@ export type { TimelineProps, TimelineStepItem } from './Timeline';
 export { BottomTabs } from './BottomTabs';
 export type { BottomTabsProps, BottomTabItemConfig } from './BottomTabs';
 export {
+  PressableScale,
+  AnimatedSheetContent,
+  AnimatedSnackbar,
+  AnimatedPopIn,
+} from './GlassMotion';
+export type {
+  PressableScaleProps,
+  AnimatedSheetContentProps,
+  AnimatedSnackbarProps,
+  AnimatedPopInProps,
+} from './GlassMotion';
+export {
   GlassPanel,
   GlassBackdropTarget,
   GlassAmbientBackdrop,
