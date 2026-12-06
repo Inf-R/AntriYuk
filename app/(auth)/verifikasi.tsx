@@ -1,14 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { StatusBar } from 'expo-status-bar';
+import { StyleSheet, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useOnline } from '@/hooks/useOnline';
 import { OfflineBanner } from '@/components/OfflineBanner';
+import {
+  AuthGradientButton,
+  AuthHeroLayout,
+  AuthPillInput,
+} from '@/components/auth/AuthChrome';
 import { supabase } from '@/lib/supabase';
 import { getFriendlyErrorMessage } from '@/lib/errors';
 import { verifyOtpSchema } from '@/lib/validation';
 import { theme } from '@/lib/theme';
-import { Banner, Button, Card, Input, OtpInput, Screen, ScreenHeader } from '@/components/ui';
+import { Banner, Icon, OtpInput, PressableScale } from '@/components/ui';
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -50,7 +54,9 @@ export default function VerifikasiScreen() {
     const parsed = verifyOtpSchema.safeParse({ email, code });
     if (!parsed.success) {
       const firstIssue = parsed.error.issues[0];
-      setErrorMessage(firstIssue?.message ?? 'Masukkan kode 6 angka yang valid.');
+      setErrorMessage(
+        firstIssue?.message ?? 'Masukkan kode 6 angka yang valid.'
+      );
       return;
     }
 
@@ -126,72 +132,86 @@ export default function VerifikasiScreen() {
       : 'Kirim ulang kode';
 
   return (
-    <Screen
-      edges={['top', 'left', 'right', 'bottom']}
-      header={
-        <ScreenHeader
-          title="Cek email Anda"
-          subtitle="Masukkan kode 6 angka yang kami kirim untuk mengaktifkan akun."
-          onBack={router.canGoBack() ? () => router.back() : undefined}
-        />
-      }
+    <AuthHeroLayout
+      variant="compact"
+      heroTitle="Cek Email Anda"
+      heroSubtitle="Masukkan kode 6 angka yang kami kirim untuk mengaktifkan akun."
+      onBack={router.canGoBack() ? () => router.back() : undefined}
     >
       <Stack.Screen options={{ headerShown: false }} />
-      <StatusBar style="dark" />
       <OfflineBanner />
 
-      {infoMessage ? <Banner tone="success" message={infoMessage} style={styles.banner} /> : null}
-      {errorMessage ? <Banner tone="danger" message={errorMessage} style={styles.banner} /> : null}
+      {infoMessage ? (
+        <Banner tone="success" message={infoMessage} style={styles.banner} />
+      ) : null}
+      {errorMessage ? (
+        <Banner tone="danger" message={errorMessage} style={styles.banner} />
+      ) : null}
 
-      <Card>
-        <View style={styles.fields}>
-          <Input
-            label="Email"
-            iconLeft="mail-outline"
-            value={email}
-            onChangeText={setEmail}
-            placeholder="nama@email.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!submitting}
-          />
-          <OtpInput
-            label="Kode verifikasi"
-            value={code}
-            onChangeText={(val) => setCode(val.replace(/\D/g, '').slice(0, 6))}
-            editable={!submitting}
-            accessibilityLabel="Kode verifikasi 6 angka"
-          />
-        </View>
-
-        <Button
-          label="Verifikasi akun"
-          size="l"
-          onPress={() => {
-            void handleVerifyOtp();
-          }}
-          loading={submitting}
-          disabled={isVerifyDisabled}
-          accessibilityLabel="Verifikasi kode OTP akun"
-          style={styles.primaryButton}
+      <View style={styles.fields}>
+        <AuthPillInput
+          label="Alamat email"
+          iconLeft="mail-outline"
+          value={email}
+          onChangeText={setEmail}
+          placeholder="nama@email.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          editable={!submitting}
+          accessibilityLabel="Alamat email verifikasi"
         />
-      </Card>
+        <OtpInput
+          label="Kode verifikasi"
+          value={code}
+          onChangeText={(val) => setCode(val.replace(/\D/g, '').slice(0, 6))}
+          editable={!submitting}
+          accessibilityLabel="Kode verifikasi 6 angka"
+        />
+      </View>
 
-      <Button
-        label={resendLabel}
-        variant="ghost"
-        iconLeft={cooldown > 0 ? 'time-outline' : 'refresh'}
+      <AuthGradientButton
+        label="Verifikasi Akun"
+        onPress={() => {
+          void handleVerifyOtp();
+        }}
+        loading={submitting}
+        disabled={isVerifyDisabled}
+        accessibilityLabel="Verifikasi kode OTP akun"
+        style={styles.primaryButton}
+      />
+
+      <PressableScale
         onPress={() => {
           void handleResendCode();
         }}
-        loading={resending}
         disabled={isResendDisabled}
+        scaleTo={0.96}
+        accessibilityRole="button"
         accessibilityLabel="Kirim ulang kode verifikasi ke email"
-        accessibilityHint={cooldown > 0 ? `Tersedia dalam ${cooldown} detik` : undefined}
-        style={styles.resend}
-      />
-    </Screen>
+        accessibilityHint={
+          cooldown > 0 ? `Tersedia dalam ${cooldown} detik` : undefined
+        }
+        style={[
+          styles.resendBtn,
+          isResendDisabled ? styles.disabledOpacity : null,
+        ]}
+      >
+        <Icon
+          name={cooldown > 0 ? 'time-outline' : 'refresh'}
+          size={16}
+          color={cooldown > 0 ? theme.colors.slateText : theme.colors.accent}
+        />
+        <Text
+          style={[
+            styles.resendText,
+            cooldown > 0 ? styles.resendTextMuted : null,
+          ]}
+        >
+          {resendLabel}
+        </Text>
+      </PressableScale>
+    </AuthHeroLayout>
   );
 }
 
@@ -200,12 +220,29 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.lg,
   },
   fields: {
-    gap: theme.spacing.xl,
+    gap: 16,
   },
   primaryButton: {
     marginTop: theme.spacing.xl,
   },
-  resend: {
+  resendBtn: {
     marginTop: theme.spacing.md,
+    minHeight: theme.sizes.touchMin,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  resendText: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 14,
+    color: theme.colors.accent,
+    fontVariant: ['tabular-nums'],
+  },
+  resendTextMuted: {
+    color: theme.colors.slateText,
+  },
+  disabledOpacity: {
+    opacity: 0.55,
   },
 });

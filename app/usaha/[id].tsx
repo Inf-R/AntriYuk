@@ -1,8 +1,11 @@
 import React, { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useSession } from '@/hooks/useSession';
 import { theme } from '@/lib/theme';
+
+const SPLASH_3D_IMAGE = require('../../assets/images/auth-queue-3d.png');
 
 export default function DeepLinkBusinessScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -68,9 +71,27 @@ export default function DeepLinkBusinessScreen() {
 
   return (
     <View style={styles.container}>
+      <StatusBar style="dark" />
       <Stack.Screen options={{ headerShown: false }} />
-      <ActivityIndicator size="large" color={theme.colors.primary} />
-      <Text style={styles.text}>Membuka halaman antrean...</Text>
+
+      <View style={styles.artCircle}>
+        <Image
+          source={SPLASH_3D_IMAGE}
+          resizeMode="contain"
+          accessibilityIgnoresInvertColors
+          style={styles.artImage}
+        />
+      </View>
+
+      <View style={styles.wordmarkRow}>
+        <Text style={styles.wordmarkSans}>Antri</Text>
+        <Text style={styles.wordmarkSerif}>Yuk.</Text>
+      </View>
+
+      <View style={styles.loaderWrap}>
+        <ActivityIndicator size="small" color={theme.colors.primary} />
+        <Text style={styles.text}>Membuka halaman antrean...</Text>
+      </View>
     </View>
   );
 }
@@ -78,14 +99,53 @@ export default function DeepLinkBusinessScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: theme.colors.canvas,
+    backgroundColor: theme.colors.white,
     justifyContent: 'center',
     alignItems: 'center',
     padding: theme.spacing.xl,
-    gap: theme.spacing.md,
+    gap: theme.spacing.sm,
+  },
+  artCircle: {
+    width: 156,
+    height: 156,
+    borderRadius: 78,
+    backgroundColor: theme.colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: theme.spacing.sm,
+    overflow: 'hidden',
+  },
+  artImage: {
+    width: 132,
+    height: 112,
+  },
+  wordmarkRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+  },
+  wordmarkSans: {
+    fontFamily: theme.fonts.sansExtraBold,
+    fontSize: 28,
+    lineHeight: 34,
+    color: theme.colors.ink,
+    letterSpacing: -0.5,
+  },
+  wordmarkSerif: {
+    fontFamily: theme.fonts.serifItalic,
+    fontSize: 34,
+    lineHeight: 38,
+    color: theme.colors.primary,
+    paddingRight: 2,
+  },
+  loaderWrap: {
+    marginTop: theme.spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
   },
   text: {
-    ...theme.typography.bodyLg,
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 13.5,
     color: theme.colors.slateText,
   },
 });

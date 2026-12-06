@@ -10,7 +10,7 @@
  */
 import React, { useRef } from 'react';
 import { Animated, Easing, Pressable, StyleProp, StyleSheet, Text, ViewStyle } from 'react-native';
-import { colors, motion, radii, sizes, spacing, typography } from '@/lib/theme';
+import { colors, fonts, motion, radii, shadows, sizes, spacing } from '@/lib/theme';
 import { CategoryFilterKey, CategoryIcon } from './CategoryIcon';
 import { Icon, IconName } from './Icon';
 import { useReducedMotion } from './useReducedMotion';
@@ -98,12 +98,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   active: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+    ...shadows.soft,
   },
   inactive: {
     backgroundColor: colors.white,
-    borderColor: colors.mutedSoft,
+    borderColor: colors.borderSoft,
   },
   pressed: {
     opacity: 0.88,
@@ -112,7 +113,8 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   label: {
-    ...typography.label,
-    fontSize: 14,
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 12,
+    lineHeight: 16,
   },
 });

@@ -14,7 +14,7 @@
  */
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
-import { colors, radii, shadows, spacing, typography } from '@/lib/theme';
+import { colors, fonts, radii, shadows, spacing } from '@/lib/theme';
 import { Icon } from './Icon';
 import { useReducedMotion } from './useReducedMotion';
 
@@ -173,8 +173,11 @@ const styles = StyleSheet.create({
     ...shadows.soft,
   },
   heading: {
-    ...typography.subtitle,
-    fontSize: 16,
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 18,
+    lineHeight: 24,
+    letterSpacing: -0.3,
+    color: colors.ink,
     marginBottom: spacing.lg,
   },
   list: {
@@ -244,22 +247,28 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.lg,
   },
   stepTitle: {
-    ...typography.bodyLgStrong,
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 15,
+    lineHeight: 21,
+    color: colors.ink,
     marginBottom: 2,
   },
   stepTitleActive: {
+    fontFamily: fonts.sansBold,
     color: colors.primary,
-    fontWeight: '700',
   },
   stepTitleCompleted: {
     color: colors.ink,
   },
   stepTitleUpcoming: {
+    fontFamily: fonts.sansMedium,
     color: colors.slateText,
-    fontWeight: '500',
   },
   stepDescription: {
-    ...typography.caption,
-    lineHeight: 18,
+    fontFamily: fonts.sansRegular,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: colors.slateText,
+    fontVariant: ['tabular-nums'],
   },
 });

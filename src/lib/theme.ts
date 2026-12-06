@@ -1,19 +1,14 @@
-import { Platform, TextStyle, ViewStyle } from 'react-native';
-
-const fontFamily = Platform.select({
-  android: 'Roboto',
-  default: 'System',
-});
+import { TextStyle, ViewStyle } from 'react-native';
 
 /**
- * Pasangan font editorial & UI modern AntriYuk:
- * - Instrument Serif (Regular / Italic): aksen nama toko & judul hero editorial
- * - Plus Jakarta Sans (400..800): angka tabular, tombol, label, dan daftar bersih
+ * Sistem tipografi tunggal AntriYuk (Single Typeface):
+ * - Plus Jakarta Sans (400..800): huruf default global seluruh UI, judul, angka tabular, tombol, & daftar.
+ * - Instrument Serif Italic (`serifItalic`): DIKHUSUSKAN HANYA untuk bagian "Yuk." pada logo brand "AntriYuk.".
  * Catatan Android: saat memakai nama family berbobot spesifik ini, hindari menambahkan
  * `fontWeight` atau `fontStyle` agar Android tidak kembali ke font sistem.
  */
 export const fonts = {
-  serifRegular: 'InstrumentSerif_400Regular',
+  /** KHUSUS logo brand "Yuk." pada "AntriYuk." (login & splash). Jangan dipakai di konten UI. */
   serifItalic: 'InstrumentSerif_400Regular_Italic',
   sansRegular: 'PlusJakartaSans_400Regular',
   sansMedium: 'PlusJakartaSans_500Medium',
@@ -247,127 +242,121 @@ type TypographyKey =
   | 'captionStrong';
 
 export const typography: Record<TypographyKey, TextStyle> = {
-  // ---- Token lama (ukuran dipertahankan agar layar lama tidak bergeser) ----
-  displayTicket: {
-    fontFamily,
-    fontSize: 56,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    lineHeight: 64,
-    fontVariant: tabular,
-  },
-  heading: {
-    fontFamily,
-    fontSize: 20,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    lineHeight: 28,
-  },
-  subheading: {
-    fontFamily,
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    lineHeight: 22,
-  },
-  body: {
-    fontFamily,
-    fontSize: 14,
-    fontWeight: '400',
-    color: colors.textPrimary,
-    lineHeight: 20,
-  },
-  bodyBold: {
-    fontFamily,
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    lineHeight: 20,
-  },
-  caption: {
-    fontFamily,
-    fontSize: 12,
-    fontWeight: '400',
-    color: colors.textMuted,
-    lineHeight: 17,
-  },
-
-  // ---- Skala baru ----
-  /** Nomor tiket utama (72). */
+  // ---- Skala tipografi terpadu berbasis Plus Jakarta Sans ----
+  /** Nomor tiket utama (48–56px, leading-none, tabular-nums). */
   displayHero: {
-    fontFamily,
-    fontSize: 72,
-    fontWeight: '800',
+    fontFamily: fonts.sansExtraBold,
+    fontSize: 54,
     color: palette.primary,
-    lineHeight: 80,
+    lineHeight: 56,
     letterSpacing: -1,
     fontVariant: tabular,
   },
-  /** Angka besar sekunder (56). */
+  /** Angka besar sekunder (52px, leading-none, tabular-nums). */
   display: {
-    fontFamily,
-    fontSize: 56,
-    fontWeight: '800',
+    fontFamily: fonts.sansExtraBold,
+    fontSize: 52,
     color: palette.primary,
-    lineHeight: 64,
-    letterSpacing: -0.5,
+    lineHeight: 54,
+    letterSpacing: -0.8,
     fontVariant: tabular,
   },
-  /** Angka di StatTile. */
+  /** Alias nomor tiket besar (52px, Bold, leading-none, tabular-nums). */
+  displayTicket: {
+    fontFamily: fonts.sansBold,
+    fontSize: 52,
+    color: colors.textPrimary,
+    lineHeight: 54,
+    letterSpacing: -0.8,
+    fontVariant: tabular,
+  },
+  /** Angka ringkasan / KPI (28px, ExtraBold, tabular-nums). */
   stat: {
-    fontFamily,
-    fontSize: 32,
-    fontWeight: '800',
-    color: palette.ink,
-    lineHeight: 38,
-    fontVariant: tabular,
-  },
-  /** Judul layar (26). */
-  title: {
-    fontFamily,
-    fontSize: 26,
-    fontWeight: '700',
+    fontFamily: fonts.sansExtraBold,
+    fontSize: 28,
     color: palette.ink,
     lineHeight: 34,
-    letterSpacing: -0.2,
+    fontVariant: tabular,
   },
-  /** Subjudul / judul seksi (18). */
+  /** Header / Greeting & Judul Halaman (22–24px, Bold, tracking-tight). */
+  title: {
+    fontFamily: fonts.sansBold,
+    fontSize: 23,
+    color: palette.ink,
+    lineHeight: 29,
+    letterSpacing: -0.45,
+  },
+  /** Heading kartu / navigasi (20px, Bold, tracking-tight). */
+  heading: {
+    fontFamily: fonts.sansBold,
+    fontSize: 20,
+    color: colors.textPrimary,
+    lineHeight: 26,
+    letterSpacing: -0.35,
+  },
+  /** Section Title (18px, SemiBold, tracking-tight). */
   subtitle: {
-    fontFamily,
+    fontFamily: fonts.sansSemiBold,
     fontSize: 18,
-    fontWeight: '600',
     color: palette.ink,
-    lineHeight: 25,
+    lineHeight: 24,
+    letterSpacing: -0.3,
   },
-  /** Isi (15). */
-  bodyLg: {
-    fontFamily,
-    fontSize: 15,
-    fontWeight: '400',
-    color: palette.ink,
-    lineHeight: 21,
+  /** Subheading / Card Title (16px, SemiBold). */
+  subheading: {
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 16,
+    color: colors.textPrimary,
+    lineHeight: 22,
   },
+  /** Card Title & Tombol CTA Utama (15–16px, SemiBold). */
   bodyLgStrong: {
-    fontFamily,
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 15.5,
+    color: palette.ink,
+    lineHeight: 22,
+  },
+  /** Body text & Input Field (14px, Regular, line-height 1.5). */
+  bodyLg: {
+    fontFamily: fonts.sansRegular,
+    fontSize: 14,
     color: palette.ink,
     lineHeight: 21,
   },
-  /** Label input / tile (13). */
+  /** Body standar (14px, Regular, line-height 1.5). */
+  body: {
+    fontFamily: fonts.sansRegular,
+    fontSize: 14,
+    color: colors.textPrimary,
+    lineHeight: 21,
+  },
+  /** Body penekanan (14px, SemiBold, line-height 1.5). */
+  bodyBold: {
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 14,
+    color: colors.textPrimary,
+    lineHeight: 21,
+  },
+  /** Label input / tile (13px, SemiBold). */
   label: {
-    fontFamily,
+    fontFamily: fonts.sansSemiBold,
     fontSize: 13,
-    fontWeight: '600',
     color: palette.slateText,
+    lineHeight: 19,
+  },
+  /** Teks pendukung / alamat ringkas (12px, Regular, line-height 1.5). */
+  caption: {
+    fontFamily: fonts.sansRegular,
+    fontSize: 12,
+    color: colors.textMuted,
     lineHeight: 18,
   },
+  /** Badge status, Label Chip, & Bottom Navigation (12px, SemiBold). */
   captionStrong: {
-    fontFamily,
+    fontFamily: fonts.sansSemiBold,
     fontSize: 12,
-    fontWeight: '600',
     color: palette.slateText,
-    lineHeight: 17,
+    lineHeight: 16,
   },
 };
 

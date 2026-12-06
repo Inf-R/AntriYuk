@@ -1,15 +1,19 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { StatusBar } from 'expo-status-bar';
+import { StyleSheet, Text, View } from 'react-native';
 import { Link, Stack, useRouter } from 'expo-router';
 import { useOnline } from '@/hooks/useOnline';
 import { OfflineBanner } from '@/components/OfflineBanner';
+import {
+  AuthGradientButton,
+  AuthHeroLayout,
+  AuthPillInput,
+} from '@/components/auth/AuthChrome';
 import { supabase } from '@/lib/supabase';
 import { getFriendlyErrorMessage } from '@/lib/errors';
 import { registerSchema } from '@/lib/validation';
 import { theme } from '@/lib/theme';
 import type { ProfileRole } from '@/types/database';
-import { Banner, Button, Card, Icon, IconName, Input, Screen, ScreenHeader } from '@/components/ui';
+import { Banner, Icon, IconName, PressableScale } from '@/components/ui';
 
 interface RoleOption {
   value: ProfileRole;
@@ -62,7 +66,9 @@ export default function DaftarScreen() {
 
     if (!parsed.success) {
       const firstIssue = parsed.error.issues[0];
-      setErrorMessage(firstIssue?.message ?? 'Mohon periksa kembali data pendaftaran Anda.');
+      setErrorMessage(
+        firstIssue?.message ?? 'Mohon periksa kembali data pendaftaran Anda.'
+      );
       return;
     }
 
@@ -106,61 +112,57 @@ export default function DaftarScreen() {
   const isActionDisabled = submitting || !isOnline;
 
   return (
-    <Screen
-      edges={['top', 'left', 'right', 'bottom']}
-      header={
-        <ScreenHeader
-          title="Buat akun"
-          subtitle="Cukup beberapa langkah untuk mulai memakai AntriYuk."
-          onBack={router.canGoBack() ? () => router.back() : undefined}
-        />
-      }
+    <AuthHeroLayout
+      variant="compact"
+      heroTitle="Buat Akun"
+      heroSubtitle="Cukup beberapa langkah untuk mulai memakai AntriYuk."
+      onBack={router.canGoBack() ? () => router.back() : undefined}
     >
       <Stack.Screen options={{ headerShown: false }} />
-      <StatusBar style="dark" />
       <OfflineBanner />
 
-      <Card style={styles.card}>
-        <View style={styles.fields}>
-          <Input
-            label="Nama tampilan"
-            iconLeft="person-outline"
-            value={displayName}
-            onChangeText={setDisplayName}
-            placeholder="Contoh: Budi Santoso"
-            maxLength={50}
-            autoComplete="name"
-            textContentType="name"
-            editable={!submitting}
-          />
-          <Input
-            label="Email"
-            iconLeft="mail-outline"
-            value={email}
-            onChangeText={setEmail}
-            placeholder="nama@email.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="email"
-            textContentType="emailAddress"
-            editable={!submitting}
-          />
-          <Input
-            label="Kata sandi"
-            iconLeft="lock-closed-outline"
-            secure
-            helper="Minimal 8 karakter."
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Buat kata sandi"
-            autoCapitalize="none"
-            autoComplete="new-password"
-            textContentType="newPassword"
-            editable={!submitting}
-          />
-        </View>
-      </Card>
+      <View style={styles.fields}>
+        <AuthPillInput
+          label="Nama tampilan"
+          iconLeft="person-outline"
+          value={displayName}
+          onChangeText={setDisplayName}
+          placeholder="Contoh: Budi Santoso"
+          maxLength={50}
+          autoComplete="name"
+          textContentType="name"
+          editable={!submitting}
+          accessibilityLabel="Nama tampilan"
+        />
+        <AuthPillInput
+          label="Alamat email"
+          iconLeft="mail-outline"
+          value={email}
+          onChangeText={setEmail}
+          placeholder="nama@email.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="emailAddress"
+          editable={!submitting}
+          accessibilityLabel="Alamat email"
+        />
+        <AuthPillInput
+          label="Kata sandi"
+          iconLeft="lock-closed-outline"
+          secure
+          helper="Minimal 8 karakter."
+          value={password}
+          onChangeText={setPassword}
+          placeholder="Buat kata sandi"
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+          editable={!submitting}
+          accessibilityLabel="Kata sandi"
+        />
+      </View>
 
       <Text style={styles.sectionLabel} accessibilityRole="header">
         Daftar sebagai
@@ -169,24 +171,33 @@ export default function DaftarScreen() {
         {ROLE_OPTIONS.map((opt) => {
           const selected = role === opt.value;
           return (
-            <Pressable
+            <PressableScale
               key={opt.value}
               onPress={() => setRole(opt.value)}
               disabled={submitting}
+              scaleTo={0.975}
               accessibilityRole="radio"
-              accessibilityState={{ selected, checked: selected, disabled: submitting }}
+              accessibilityState={{
+                selected,
+                checked: selected,
+                disabled: submitting,
+              }}
               accessibilityLabel={opt.a11y}
               accessibilityHint={opt.description}
-              style={({ pressed }) => [
+              style={[
                 styles.roleCard,
                 selected ? styles.roleCardSelected : null,
-                pressed && !selected ? styles.roleCardPressed : null,
               ]}
             >
-              <View style={[styles.roleIcon, selected ? styles.roleIconSelected : null]}>
+              <View
+                style={[
+                  styles.roleIcon,
+                  selected ? styles.roleIconSelected : null,
+                ]}
+              >
                 <Icon
                   name={opt.icon}
-                  size={24}
+                  size={22}
                   color={selected ? theme.colors.white : theme.colors.accent}
                 />
               </View>
@@ -194,35 +205,51 @@ export default function DaftarScreen() {
                 <Text style={styles.roleTitle}>{opt.title}</Text>
                 <Text style={styles.roleDesc}>{opt.description}</Text>
               </View>
-              <View style={[styles.radio, selected ? styles.radioSelected : null]}>
+              <View
+                style={[styles.radio, selected ? styles.radioSelected : null]}
+              >
                 {selected ? <View style={styles.radioDot} /> : null}
               </View>
-            </Pressable>
+            </PressableScale>
           );
         })}
       </View>
+
       <View style={styles.helperRow}>
-        <Icon name="information-circle-outline" size={16} color={theme.colors.slateText} />
+        <Icon
+          name="information-circle-outline"
+          size={16}
+          color={theme.colors.slateText}
+        />
         <Text style={styles.helperText}>
           Peran akun bersifat tetap dan tidak dapat diubah setelah pendaftaran.
         </Text>
       </View>
 
       <View style={styles.privacyRow}>
-        <Pressable
+        <PressableScale
           onPress={() => setAcceptedPrivacy((prev) => !prev)}
           disabled={submitting}
+          scaleTo={0.88}
           accessibilityRole="checkbox"
-          accessibilityState={{ checked: acceptedPrivacy, disabled: submitting }}
+          accessibilityState={{
+            checked: acceptedPrivacy,
+            disabled: submitting,
+          }}
           accessibilityLabel="Setujui Kebijakan Privasi AntriYuk"
           style={styles.checkboxHit}
         >
-          <View style={[styles.checkbox, acceptedPrivacy ? styles.checkboxChecked : null]}>
+          <View
+            style={[
+              styles.checkbox,
+              acceptedPrivacy ? styles.checkboxChecked : null,
+            ]}
+          >
             {acceptedPrivacy ? (
-              <Icon name="checkmark" size={16} color={theme.colors.white} />
+              <Icon name="checkmark" size={15} color={theme.colors.white} />
             ) : null}
           </View>
-        </Pressable>
+        </PressableScale>
         <Text style={styles.privacyText}>
           Saya menyetujui{' '}
           <Link href="/kebijakan-privasi" style={styles.linkText}>
@@ -232,11 +259,12 @@ export default function DaftarScreen() {
         </Text>
       </View>
 
-      {errorMessage ? <Banner tone="danger" message={errorMessage} style={styles.banner} /> : null}
+      {errorMessage ? (
+        <Banner tone="danger" message={errorMessage} style={styles.banner} />
+      ) : null}
 
-      <Button
-        label="Daftar & kirim kode verifikasi"
-        size="l"
+      <AuthGradientButton
+        label="Daftar & Kirim Kode Verifikasi"
         onPress={() => {
           void handleRegister();
         }}
@@ -248,60 +276,55 @@ export default function DaftarScreen() {
       <View style={styles.footerRow}>
         <Text style={styles.footerText}>Sudah punya akun?</Text>
         <Link href="/(auth)/login" asChild>
-          <Pressable
+          <PressableScale
+            scaleTo={0.96}
             accessibilityRole="link"
             accessibilityLabel="Masuk di sini"
-            style={({ pressed }) => [styles.inlineLink, pressed ? styles.linkPressed : null]}
+            style={styles.inlineLink}
           >
             <Text style={styles.linkText}>Masuk di sini</Text>
-          </Pressable>
+          </PressableScale>
         </Link>
       </View>
-    </Screen>
+    </AuthHeroLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  banner: {
-    marginBottom: theme.spacing.lg,
-  },
-  card: {
-    marginBottom: theme.spacing.xl,
-  },
   fields: {
-    gap: theme.spacing.lg,
+    gap: 14,
+    marginBottom: 22,
   },
   sectionLabel: {
-    ...theme.typography.subtitle,
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: theme.colors.ink,
     marginBottom: theme.spacing.md,
   },
   roleList: {
-    gap: theme.spacing.md,
+    gap: theme.spacing.sm + 2,
   },
   roleCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.md + 2,
-    padding: theme.spacing.lg,
-    minHeight: 88,
+    gap: theme.spacing.md,
+    padding: 14,
+    minHeight: 78,
     borderRadius: theme.radii.card,
-    backgroundColor: theme.colors.white,
-    borderWidth: 2,
-    borderColor: theme.colors.white,
-    ...theme.shadows.soft,
+    backgroundColor: theme.colors.canvas,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
   roleCardSelected: {
     backgroundColor: theme.colors.primarySoft,
     borderColor: theme.colors.accent,
   },
-  roleCardPressed: {
-    borderColor: theme.colors.primarySoft,
-  },
   roleIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: theme.radii.tile,
-    backgroundColor: theme.colors.primarySoft,
+    width: 44,
+    height: 44,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -313,13 +336,15 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   roleTitle: {
-    ...theme.typography.bodyLgStrong,
-    fontSize: 16,
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 15,
+    color: theme.colors.ink,
   },
   roleDesc: {
-    ...theme.typography.caption,
-    fontSize: 13,
-    lineHeight: 18,
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: theme.colors.slateText,
   },
   radio: {
     width: 22,
@@ -345,18 +370,21 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: theme.spacing.xs + 2,
     marginTop: theme.spacing.md,
-    paddingHorizontal: theme.spacing.xs,
+    paddingHorizontal: 2,
   },
   helperText: {
-    ...theme.typography.caption,
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: theme.colors.slateText,
     flex: 1,
   },
   privacyRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: theme.spacing.lg,
+    marginTop: theme.spacing.md,
     marginBottom: theme.spacing.lg,
-    marginLeft: -theme.spacing.md,
+    marginLeft: -theme.spacing.sm - 2,
   },
   checkboxHit: {
     width: theme.sizes.touchMin,
@@ -365,10 +393,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkbox: {
-    width: 24,
-    height: 24,
+    width: 22,
+    height: 22,
     borderRadius: 7,
-    borderWidth: 2,
+    borderWidth: 1.8,
     borderColor: theme.colors.muted,
     backgroundColor: theme.colors.white,
     alignItems: 'center',
@@ -379,19 +407,23 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.accent,
   },
   privacyText: {
-    ...theme.typography.bodyLg,
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: theme.colors.ink,
     flex: 1,
+  },
+  banner: {
+    marginBottom: theme.spacing.lg,
   },
   inlineLink: {
     minHeight: theme.sizes.touchMin,
     justifyContent: 'center',
-    paddingHorizontal: theme.spacing.xs,
-  },
-  linkPressed: {
-    opacity: 0.6,
+    paddingHorizontal: 6,
   },
   linkText: {
-    ...theme.typography.bodyLgStrong,
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 14,
     color: theme.colors.accent,
   },
   footerRow: {
@@ -399,9 +431,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: theme.spacing.md,
+    gap: 2,
   },
   footerText: {
-    ...theme.typography.bodyLg,
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 14,
     color: theme.colors.slateText,
   },
 });

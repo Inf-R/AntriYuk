@@ -7,7 +7,7 @@ export default function AuthLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
-        contentStyle: { backgroundColor: theme.colors.canvas },
+        contentStyle: { backgroundColor: theme.colors.white },
       }}
     >
       <Stack.Screen name="login" options={{ title: 'Masuk ke AntriYuk' }} />

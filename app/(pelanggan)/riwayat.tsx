@@ -1,5 +1,13 @@
 import React from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import {
   formatWibDateTime,
   useTicketHistory,
@@ -18,14 +26,12 @@ import { theme } from '@/lib/theme';
 import type { TicketStatus } from '@/types/database';
 import {
   Banner,
-  Button,
-  Card,
+  CurvedCobaltHeader,
   EmptyState,
   Icon,
   IconName,
   PillStatus,
-  Screen,
-  ScreenHeader,
+  PressableScale,
   Skeleton,
   StatusPill,
 } from '@/components/ui';
@@ -145,13 +151,10 @@ export default function RiwayatPelangganScreen() {
           </Text>
         ) : null}
 
-        <Card padding="md">
+        <View style={styles.historyCard}>
           <View style={styles.rowBetween}>
             <View
-              style={[
-                styles.statusCircle,
-                { backgroundColor: visual.iconBg },
-              ]}
+              style={[styles.statusCircle, { backgroundColor: visual.iconBg }]}
             >
               <Icon name={visual.icon} size={22} color={visual.iconColor} />
             </View>
@@ -161,7 +164,7 @@ export default function RiwayatPelangganScreen() {
                 {item.businessName}
               </Text>
               <Text style={styles.dateText}>
-                Pukul {formatWibTimeOnly(item.createdAt)} •{' '}
+                Pukul {formatWibTimeOnly(item.createdAt)} ·{' '}
                 {formatWibDateTime(item.createdAt)}
               </Text>
               <View style={styles.pillRow}>
@@ -174,59 +177,82 @@ export default function RiwayatPelangganScreen() {
               <Text style={styles.numberChipValue}>{item.number}</Text>
             </View>
           </View>
-        </Card>
+        </View>
       </View>
     );
   }
 
   if (isLoading) {
     return (
-      <Screen header={<ScreenHeader title="Riwayat Antrean" />}>
-        <View style={styles.skeletonList} accessibilityLabel="Memuat riwayat antrean">
+      <View style={styles.root}>
+        <StatusBar style="light" />
+        <CurvedCobaltHeader
+          title="Riwayat"
+          titleAccent="Antrean"
+          subtitle="Catatan tiket antrean Anda sebelumnya"
+        />
+        <View
+          style={styles.skeletonList}
+          accessibilityLabel="Memuat riwayat antrean"
+        >
           {[0, 1, 2, 3].map((key) => (
-            <Card key={key} padding="md">
+            <View key={key} style={styles.historyCard}>
               <View style={styles.rowBetween}>
                 <Skeleton width={44} height={44} radius={theme.radii.pill} />
                 <View style={styles.skeletonTexts}>
                   <Skeleton width="60%" height={18} />
                   <Skeleton width="45%" height={14} />
                 </View>
-                <Skeleton width={56} height={48} radius={theme.radii.button} />
+                <Skeleton width={56} height={48} radius={14} />
               </View>
-            </Card>
+            </View>
           ))}
         </View>
-      </Screen>
+      </View>
     );
   }
 
   if (error) {
     return (
-      <Screen header={<ScreenHeader title="Riwayat Antrean" />}>
-        <OfflineBanner />
-        <Banner
-          tone="danger"
-          title="Gagal Memuat Riwayat"
-          message={getFriendlyErrorMessage(error)}
-          actionLabel="Coba Lagi"
-          onAction={() => {
-            void refetch();
-          }}
+      <View style={styles.root}>
+        <StatusBar style="light" />
+        <CurvedCobaltHeader
+          title="Riwayat"
+          titleAccent="Antrean"
+          subtitle="Catatan tiket antrean Anda sebelumnya"
         />
-      </Screen>
+        <View style={styles.errorWrap}>
+          <OfflineBanner />
+          <Banner
+            tone="danger"
+            title="Gagal Memuat Riwayat"
+            message={getFriendlyErrorMessage(error)}
+            actionLabel="Coba Lagi"
+            onAction={() => {
+              void refetch();
+            }}
+          />
+        </View>
+      </View>
     );
   }
 
   return (
-    <Screen
-      scroll={false}
-      padded={false}
-      header={
-        <View style={styles.headerWrap}>
-          <ScreenHeader title="Riwayat Antrean" />
-        </View>
-      }
-    >
+    <View style={styles.root}>
+      <StatusBar style="light" />
+      <CurvedCobaltHeader
+        title="Riwayat"
+        titleAccent="Antrean"
+        subtitle="Catatan tiket antrean Anda sebelumnya"
+        rightSlot={
+          items.length > 0 ? (
+            <View style={styles.headerCountBadge}>
+              <Text style={styles.headerCountText}>{items.length} tiket</Text>
+            </View>
+          ) : null
+        }
+      />
+
       <FlatList
         data={items}
         keyExtractor={(item) => item.id}
@@ -250,45 +276,84 @@ export default function RiwayatPelangganScreen() {
           }
         }}
         ListEmptyComponent={
-          <Card>
+          <View style={styles.emptyCard}>
             <EmptyState
               illustration="empty"
               title="Belum Ada Riwayat Antrean"
               description="Semua nomor antrean yang pernah Anda ambil akan tercatat di sini."
             />
-          </Card>
+          </View>
         }
         ListFooterComponent={
           hasNextPage ? (
-            <Button
-              label="Muat Lebih Banyak"
-              variant="secondary"
-              iconLeft="refresh"
+            <PressableScale
               onPress={() => {
                 void fetchNextPage();
               }}
-              loading={isFetchingNextPage}
               disabled={isFetchingNextPage || !isOnline}
+              scaleTo={0.97}
+              accessibilityRole="button"
               accessibilityLabel="Muat lebih banyak riwayat antrean"
-              style={styles.loadMoreBtn}
-            />
+              accessibilityState={{
+                disabled: isFetchingNextPage || !isOnline,
+                busy: isFetchingNextPage,
+              }}
+              style={[
+                styles.loadMorePill,
+                isFetchingNextPage || !isOnline ? styles.disabledOpacity : null,
+              ]}
+            >
+              {isFetchingNextPage ? (
+                <ActivityIndicator color={theme.colors.primary} />
+              ) : (
+                <>
+                  <Icon
+                    name="refresh"
+                    size={17}
+                    color={theme.colors.primary}
+                  />
+                  <Text style={styles.loadMoreText}>Muat Lebih Banyak</Text>
+                </>
+              )}
+            </PressableScale>
           ) : undefined
         }
       />
-    </Screen>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  headerWrap: {
-    paddingHorizontal: theme.spacing.screen,
+  root: {
+    flex: 1,
+    backgroundColor: theme.colors.canvas,
+  },
+  headerCountBadge: {
+    backgroundColor: theme.colors.onPrimaryTranslucent,
+    borderRadius: theme.radii.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  headerCountText: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 12,
+    color: theme.colors.white,
+    fontVariant: ['tabular-nums'],
   },
   listContent: {
     paddingHorizontal: theme.spacing.screen,
+    paddingTop: theme.spacing.lg,
     paddingBottom: theme.spacing.xxl,
     gap: theme.spacing.md,
   },
+  errorWrap: {
+    paddingHorizontal: theme.spacing.screen,
+    paddingTop: theme.spacing.lg,
+    gap: theme.spacing.md,
+  },
   skeletonList: {
+    paddingHorizontal: theme.spacing.screen,
+    paddingTop: theme.spacing.lg,
     gap: theme.spacing.md,
   },
   skeletonTexts: {
@@ -299,10 +364,28 @@ const styles = StyleSheet.create({
     gap: theme.spacing.xs + 2,
   },
   groupHeader: {
-    ...theme.typography.label,
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 12.5,
+    letterSpacing: 0.3,
     color: theme.colors.slateText,
     marginTop: theme.spacing.xs,
-    paddingHorizontal: 2,
+    paddingHorizontal: 4,
+  },
+  historyCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: 22,
+    padding: theme.spacing.md + 2,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSoft,
+    ...theme.shadows.soft,
+  },
+  emptyCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: 24,
+    padding: theme.spacing.xl,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSoft,
+    ...theme.shadows.soft,
   },
   rowBetween: {
     flexDirection: 'row',
@@ -321,11 +404,17 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   businessName: {
-    ...theme.typography.subtitle,
-    fontSize: 16,
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 15.5,
+    lineHeight: 21,
+    color: theme.colors.ink,
   },
   dateText: {
-    ...theme.typography.caption,
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 13,
+    lineHeight: 19.5,
+    color: theme.colors.slateText,
+    fontVariant: ['tabular-nums'],
   },
   pillRow: {
     marginTop: 2,
@@ -333,27 +422,45 @@ const styles = StyleSheet.create({
   },
   numberChip: {
     backgroundColor: theme.colors.primarySoft,
-    borderRadius: theme.radii.button,
+    borderRadius: 16,
     paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs + 2,
+    paddingVertical: theme.spacing.xs + 3,
     alignItems: 'center',
     justifyContent: 'center',
     minWidth: 62,
   },
   numberChipLabel: {
-    ...theme.typography.caption,
-    fontSize: 12,
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 11,
     lineHeight: 14,
-    color: theme.colors.primary,
+    color: theme.colors.accent,
   },
   numberChipValue: {
-    ...theme.typography.subtitle,
+    fontFamily: theme.fonts.sansExtraBold,
     fontSize: 20,
-    fontWeight: '800',
+    lineHeight: 24,
     color: theme.colors.primary,
     fontVariant: ['tabular-nums'],
   },
-  loadMoreBtn: {
+  loadMorePill: {
     marginTop: theme.spacing.sm,
+    minHeight: 48,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.white,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    ...theme.shadows.soft,
+  },
+  loadMoreText: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 14,
+    color: theme.colors.primary,
+  },
+  disabledOpacity: {
+    opacity: 0.45,
   },
 });

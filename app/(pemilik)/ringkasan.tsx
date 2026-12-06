@@ -1,4 +1,4 @@
-import React, { ComponentRef, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -12,7 +12,6 @@ import {
   View,
 } from 'react-native';
 import { useIsFocused } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useMyBusiness } from '@/hooks/useMyBusiness';
 import {
@@ -29,13 +28,13 @@ import { theme } from '@/lib/theme';
 import {
   AnimatedPopIn,
   type ChartLegendEntry,
-  GLASS_TAB_BAR_HEIGHT,
-  GlassAmbientBackdrop,
-  GlassPanel,
+  CobaltGradientButton,
+  CurvedCobaltHeader,
   Icon,
   MultiSeriesBarChart,
   type MultiSeriesBarItem,
   PressableScale,
+  Skeleton,
   TrendLineChart,
   type TrendLinePoint,
   useReducedMotion,
@@ -100,9 +99,7 @@ function formatShortDateWib(dateStr: string): string {
 }
 
 export default function RingkasanPemilikScreen() {
-  const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
-  const backdropRef = useRef<ComponentRef<typeof View> | null>(null);
   const reduceMotion = useReducedMotion();
   const todayWib = getTodayWibDateString();
   const yesterdayWib = shiftWibDateString(todayWib, -1);
@@ -268,11 +265,6 @@ export default function RingkasanPemilikScreen() {
     summaryRefetching || hourlyRefetching || weeklyRefetching;
   const isBusy = businessLoading || summaryLoading || isRefetching;
 
-  const floatingBottomClearance =
-    Math.max(insets.bottom, theme.spacing.md) +
-    GLASS_TAB_BAR_HEIGHT +
-    theme.spacing.xl;
-
   async function handleRefreshAll(): Promise<void> {
     await Promise.all([refetchSummary(), refetchHourly(), refetchWeekly()]);
   }
@@ -295,29 +287,24 @@ export default function RingkasanPemilikScreen() {
     return (
       <View style={styles.root} accessibilityLabel="Memuat ringkasan laporan">
         <StatusBar style="light" />
-        <GlassAmbientBackdrop backdropRef={backdropRef} />
-        <View
-          style={[
-            styles.skeletonWrap,
-            {
-              paddingTop: insets.top + theme.spacing.md,
-              paddingBottom: floatingBottomClearance,
-            },
-          ]}
-        >
-          <View style={styles.skeletonHeaderRow}>
-            <View style={styles.skeletonTitleBar} />
-            <View style={styles.skeletonTzBadge} />
-          </View>
-          <View style={styles.skeletonDatePill} />
-          <View style={styles.skeletonHero} />
+        <CurvedCobaltHeader
+          title="Ringkasan"
+          titleAccent="Harian"
+          subtitle="Memuat statistik operasional..."
+          rightSlot={
+            <View style={styles.tzBadge}>
+              <Text style={styles.tzBadgeText}>WIB</Text>
+            </View>
+          }
+        />
+        <View style={styles.bodyContent}>
+          <Skeleton width="100%" height={130} radius={24} />
           <View style={styles.threeColRow}>
-            <View style={styles.skeletonSmallTile} />
-            <View style={styles.skeletonSmallTile} />
-            <View style={styles.skeletonSmallTile} />
+            <Skeleton width="31%" height={78} radius={18} />
+            <Skeleton width="31%" height={78} radius={18} />
+            <Skeleton width="31%" height={78} radius={18} />
           </View>
-          <View style={styles.skeletonStrip} />
-          <View style={styles.skeletonChart} />
+          <Skeleton width="100%" height={200} radius={22} />
         </View>
       </View>
     );
@@ -327,57 +314,39 @@ export default function RingkasanPemilikScreen() {
     return (
       <View style={styles.root}>
         <StatusBar style="light" />
-        <GlassAmbientBackdrop backdropRef={backdropRef} />
-        <View
-          style={[
-            styles.errorScreenWrap,
-            {
-              paddingTop: insets.top + theme.spacing.xl,
-              paddingBottom: floatingBottomClearance,
-            },
-          ]}
-        >
+        <CurvedCobaltHeader
+          title="Ringkasan"
+          titleAccent="Harian"
+          subtitle="Statistik operasional usaha"
+        />
+        <View style={styles.bodyContent}>
           <OfflineBanner />
-          <GlassPanel
-            blurTarget={backdropRef}
-            variant="elevated"
-            radius={24}
-            padding={24}
-          >
-            <View style={styles.errorCardBody}>
-              <View style={styles.errorIconCircle}>
-                <Icon
-                  name="alert-circle-outline"
-                  size={28}
-                  color={theme.colors.glass.statusDangerAccent}
-                />
-              </View>
-              <Text style={styles.errorTitle} accessibilityRole="header">
-                Gagal Memuat Usaha
-              </Text>
-              <Text style={styles.errorDesc}>
-                {businessError
-                  ? getFriendlyErrorMessage(businessError)
-                  : 'Data usaha tidak ditemukan.'}
-              </Text>
-              <PressableScale
-                onPress={() => {
-                  void refetchBusiness();
-                }}
-                scaleTo={0.96}
-                accessibilityRole="button"
-                accessibilityLabel="Muat ulang data usaha"
-                style={styles.whitePillBtn}
-              >
-                <Icon
-                  name="refresh-outline"
-                  size={18}
-                  color={theme.colors.glass.ctaText}
-                />
-                <Text style={styles.whitePillBtnText}>Coba Lagi</Text>
-              </PressableScale>
+          <View style={styles.errorCard}>
+            <View style={styles.errorIconCircle}>
+              <Icon
+                name="alert-circle-outline"
+                size={28}
+                color={theme.colors.danger}
+              />
             </View>
-          </GlassPanel>
+            <Text style={styles.errorTitle} accessibilityRole="header">
+              Gagal Memuat Usaha
+            </Text>
+            <Text style={styles.errorDesc}>
+              {businessError
+                ? getFriendlyErrorMessage(businessError)
+                : 'Data usaha tidak ditemukan.'}
+            </Text>
+            <CobaltGradientButton
+              label="Coba Lagi"
+              iconLeft="refresh-outline"
+              onPress={() => {
+                void refetchBusiness();
+              }}
+              accessibilityLabel="Muat ulang data usaha"
+              style={styles.fullWidth}
+            />
+          </View>
         </View>
       </View>
     );
@@ -445,9 +414,7 @@ export default function RingkasanPemilikScreen() {
           key: 'done',
           label: 'Selesai',
           value: item.done_count,
-          color: isPeak
-            ? theme.colors.glass.ctaSurface
-            : theme.colors.accent,
+          color: isPeak ? theme.colors.primary : theme.colors.accent,
         },
       ],
     };
@@ -488,19 +455,19 @@ export default function RingkasanPemilikScreen() {
           key: 'done',
           label: 'Selesai',
           value: item.done,
-          color: theme.colors.glass.statusOpenDot,
+          color: theme.colors.status.called.text,
         },
         {
           key: 'noshow',
           label: 'Tidak Hadir',
           value: item.no_show,
-          color: theme.colors.glass.statusWarningAccent,
+          color: theme.colors.status.approaching.text,
         },
         {
           key: 'other',
           label: 'Batal/Lain',
           value: otherCount,
-          color: theme.colors.glass.statusDangerAccent,
+          color: theme.colors.status.cancelled.text,
         },
       ],
     };
@@ -523,17 +490,17 @@ export default function RingkasanPemilikScreen() {
     {
       key: 'done',
       label: 'Selesai',
-      color: theme.colors.glass.statusOpenDot,
+      color: theme.colors.status.called.text,
     },
     {
       key: 'noshow',
       label: 'Tidak Hadir',
-      color: theme.colors.glass.statusWarningAccent,
+      color: theme.colors.status.approaching.text,
     },
     {
       key: 'other',
       label: 'Batal / Lainnya',
-      color: theme.colors.glass.statusDangerAccent,
+      color: theme.colors.status.cancelled.text,
     },
   ];
 
@@ -544,20 +511,13 @@ export default function RingkasanPemilikScreen() {
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
-      <GlassAmbientBackdrop backdropRef={backdropRef} />
 
       <ScrollView
         style={styles.flex}
         onLayout={handleScrollViewLayout}
         onScroll={handleScroll}
         scrollEventThrottle={32}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingTop: insets.top + theme.spacing.md,
-            paddingBottom: floatingBottomClearance,
-          },
-        ]}
+        contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -565,38 +525,22 @@ export default function RingkasanPemilikScreen() {
             onRefresh={() => {
               void handleRefreshAll();
             }}
-            tintColor={theme.colors.glass.textPrimary}
             colors={[theme.colors.primary]}
           />
         }
       >
-        {/* 1. HEADER IDENTITAS USAHA + BADGE WIB */}
-        <View style={styles.bizHeader}>
-          <View style={styles.bizTitleWrap}>
-            <Text
-              style={styles.bizNameSerif}
-              numberOfLines={1}
-              accessibilityRole="header"
-            >
-              {business.name}
-            </Text>
-            <Text style={styles.bizSubtitle}>Ringkasan Laporan Harian</Text>
-          </View>
-          <View style={styles.tzGlassBadge}>
-            <Text style={styles.tzBadgeText}>WIB</Text>
-          </View>
-        </View>
-
-        {/* 2. NAVIGASI TANGGAL KAPSUL KACA */}
-        <View style={styles.dateNavWrap}>
-          <GlassPanel
-            blurTarget={backdropRef}
-            variant="elevated"
-            intensity={40}
-            radius={theme.radii.pill}
-            padding={5}
-          >
-            <View style={styles.datePillInner}>
+        {/* 1. CURVED COBALT HERO HEADER + NAVIGATOR TANGGAL */}
+        <CurvedCobaltHeader
+          eyebrow="Ringkasan Laporan Harian"
+          title={business.name}
+          rightSlot={
+            <View style={styles.tzBadge}>
+              <Text style={styles.tzBadgeText}>WIB</Text>
+            </View>
+          }
+        >
+          <View style={styles.dateNavWrap}>
+            <View style={styles.datePillShell}>
               <PressableScale
                 onPress={handlePrevDay}
                 disabled={isBusy}
@@ -605,14 +549,14 @@ export default function RingkasanPemilikScreen() {
                 accessibilityLabel="Tanggal sebelumnya"
                 accessibilityState={{ disabled: isBusy }}
                 style={[
-                  styles.arrowGlassCircle,
+                  styles.arrowCircle,
                   isBusy ? styles.disabledOpacity : null,
                 ]}
               >
                 <Icon
                   name="chevron-back"
                   size={20}
-                  color={theme.colors.glass.textPrimary}
+                  color={theme.colors.primary}
                 />
               </PressableScale>
 
@@ -637,78 +581,79 @@ export default function RingkasanPemilikScreen() {
                 accessibilityLabel="Tanggal berikutnya"
                 accessibilityState={{ disabled: isBusy || isToday }}
                 style={[
-                  styles.arrowGlassCircle,
+                  styles.arrowCircle,
                   isBusy || isToday ? styles.disabledOpacity : null,
                 ]}
               >
                 <Icon
                   name="chevron-forward"
                   size={20}
-                  color={theme.colors.glass.textPrimary}
+                  color={theme.colors.primary}
                 />
               </PressableScale>
             </View>
-          </GlassPanel>
 
-          {!isToday ? (
-            <View style={styles.resetRow}>
-              <PressableScale
-                onPress={() => {
-                  if (!isBusy) {
-                    setSelectedDate(todayWib);
-                  }
-                }}
-                disabled={isBusy}
-                hitSlop={6}
-                scaleTo={0.95}
-                accessibilityRole="button"
-                accessibilityLabel="Kembali ke Hari Ini"
-                style={[
-                  styles.resetTodayPill,
-                  isBusy ? styles.disabledOpacity : null,
-                ]}
-              >
-                <Icon
-                  name="today-outline"
-                  size={14}
-                  color={theme.colors.glass.ctaText}
-                />
-                <Text style={styles.resetTodayText}>Kembali ke Hari Ini</Text>
-              </PressableScale>
-            </View>
-          ) : null}
-        </View>
-
-        <OfflineBanner />
-
-        {/* 3. ZONA KONTEN UTAMA (LOADING / ERROR / EMPTY / DATA) */}
-        {summaryLoading ? (
-          <View
-            style={styles.dailyStack}
-            accessibilityLabel="Memuat data laporan harian"
-          >
-            <View style={styles.skeletonHero} />
-            <View style={styles.threeColRow}>
-              <View style={styles.skeletonSmallTile} />
-              <View style={styles.skeletonSmallTile} />
-              <View style={styles.skeletonSmallTile} />
-            </View>
-            <View style={styles.skeletonStrip} />
-            <View style={styles.skeletonChart} />
+            {!isToday ? (
+              <View style={styles.resetRow}>
+                <PressableScale
+                  onPress={() => {
+                    if (!isBusy) {
+                      setSelectedDate(todayWib);
+                    }
+                  }}
+                  disabled={isBusy}
+                  hitSlop={6}
+                  scaleTo={0.95}
+                  accessibilityRole="button"
+                  accessibilityLabel="Kembali ke Hari Ini"
+                  style={[
+                    styles.resetTodayPill,
+                    isBusy ? styles.disabledOpacity : null,
+                  ]}
+                >
+                  <Icon
+                    name="today-outline"
+                    size={14}
+                    color={theme.colors.white}
+                  />
+                  <Text style={styles.resetTodayText}>Kembali ke Hari Ini</Text>
+                </PressableScale>
+              </View>
+            ) : null}
           </View>
-        ) : summaryError ? (
-          <GlassPanel
-            blurTarget={backdropRef}
-            variant="danger"
-            radius={24}
-            padding={24}
-          >
-            <View style={styles.errorCardBody}>
+        </CurvedCobaltHeader>
+
+        <View
+          style={styles.bodyContent}
+          onLayout={(e) => {
+            contentStackYRef.current = e.nativeEvent.layout.y;
+            checkTrendVisibleOnScroll(0);
+          }}
+        >
+          <OfflineBanner />
+
+          {/* 2. ZONA KONTEN UTAMA (LOADING / ERROR / EMPTY / DATA) */}
+          {summaryLoading ? (
+            <View
+              style={styles.dailyStack}
+              accessibilityLabel="Memuat data laporan harian"
+            >
+              <Skeleton width="100%" height={134} radius={24} />
+              <View style={styles.threeColRow}>
+                <Skeleton width="31%" height={78} radius={18} />
+                <Skeleton width="31%" height={78} radius={18} />
+                <Skeleton width="31%" height={78} radius={18} />
+              </View>
+              <Skeleton width="100%" height={56} radius={18} />
+              <Skeleton width="100%" height={200} radius={22} />
+            </View>
+          ) : summaryError ? (
+            <View style={styles.errorCard}>
               <View style={styles.errorIconCircle}>
                 <Icon
                   name="alert-circle-outline"
                   size={26}
-                  color={theme.colors.glass.statusDangerAccent}
+                  color={theme.colors.danger}
                 />
               </View>
               <Text style={styles.errorTitle} accessibilityRole="header">
@@ -717,72 +662,48 @@ export default function RingkasanPemilikScreen() {
               <Text style={styles.errorDesc}>
                 {getFriendlyErrorMessage(summaryError)}
               </Text>
-              <PressableScale
+              <CobaltGradientButton
+                label="Coba Lagi"
+                iconLeft="refresh-outline"
                 onPress={() => {
                   void handleRefreshAll();
                 }}
-                scaleTo={0.96}
-                accessibilityRole="button"
                 accessibilityLabel="Coba lagi memuat ringkasan"
-                style={styles.whitePillBtn}
-              >
-                <Icon
-                  name="refresh-outline"
-                  size={18}
-                  color={theme.colors.glass.ctaText}
-                />
-                <Text style={styles.whitePillBtnText}>Coba Lagi</Text>
-              </PressableScale>
+                style={styles.fullWidth}
+              />
             </View>
-          </GlassPanel>
-        ) : (
-          <View
-            style={styles.contentStack}
-            onLayout={(e) => {
-              contentStackYRef.current = e.nativeEvent.layout.y;
-              checkTrendVisibleOnScroll(0);
-            }}
-          >
-            {isEmptyDay ? (
-              /* STATE KOSONG HARIAN (TREN 7 HARI TETAP TAMPIL DI BAWAH) */
-              <GlassPanel
-                blurTarget={backdropRef}
-                variant="default"
-                intensity={38}
-                radius={24}
-                padding={22}
-              >
-                <View style={styles.emptyBlock}>
-                  <View style={styles.emptyIconCircle}>
-                    <Icon
-                      name="calendar-outline"
-                      size={22}
-                      color={theme.colors.glass.textSecondary}
-                    />
+          ) : (
+            <View style={styles.contentStack}>
+              {isEmptyDay ? (
+                /* STATE KOSONG HARIAN (TREN 7 HARI TETAP TAMPIL DI BAWAH) */
+                <View style={styles.whiteCard}>
+                  <View style={styles.emptyBlock}>
+                    <View style={styles.emptyIconCircle}>
+                      <Icon
+                        name="calendar-outline"
+                        size={22}
+                        color={theme.colors.primary}
+                      />
+                    </View>
+                    <Text style={styles.emptyTitle}>
+                      Tidak Ada Aktivitas Antrean
+                    </Text>
+                    <Text style={styles.emptyDesc}>
+                      Belum ada tiket masuk pada{' '}
+                      {formatWibDateLabel(selectedDate)}. Tren 7 hari tetap
+                      tersedia di bawah.
+                    </Text>
                   </View>
-                  <Text style={styles.emptyTitle}>
-                    Tidak Ada Aktivitas Antrean
-                  </Text>
-                  <Text style={styles.emptyDesc}>
-                    Belum ada tiket masuk pada{' '}
-                    {formatWibDateLabel(selectedDate)}. Tren 7 hari tetap
-                    tersedia di bawah.
-                  </Text>
                 </View>
-              </GlassPanel>
-            ) : (
-              /* ZONA METRIK HARIAN + GRAFIK PER JAM */
-              <View style={styles.dailyStack}>
-                {/* 3A. HERO KPI CARD + PROGRESS PENYELESAIAN */}
-                <GlassPanel
-                  blurTarget={backdropRef}
-                  variant="elevated"
-                  intensity={44}
-                  radius={24}
-                  padding={18}
-                  accessibilityLabel={`Total ${totalCount} tiket, ${doneCount} selesai atau ${doneRate} persen`}
-                >
-                  <View style={styles.heroCardBody}>
+              ) : (
+                /* ZONA METRIK HARIAN + GRAFIK PER JAM */
+                <View style={styles.dailyStack}>
+                  {/* 2A. HERO KPI CARD + PROGRESS PENYELESAIAN */}
+                  <View
+                    style={styles.heroKpiCard}
+                    accessible
+                    accessibilityLabel={`Total ${totalCount} tiket, ${doneCount} selesai atau ${doneRate} persen`}
+                  >
                     <View style={styles.heroTopRow}>
                       <View style={styles.heroLeftGroup}>
                         <Text style={styles.heroLabel}>Total Tiket</Text>
@@ -845,20 +766,14 @@ export default function RingkasanPemilikScreen() {
                       </Text>
                     </View>
                   </View>
-                </GlassPanel>
 
-                {/* 3B. GRID 3-KOLOM METRIK SEKUNDER */}
-                <View style={styles.threeColRow}>
-                  <GlassPanel
-                    blurTarget={backdropRef}
-                    variant="default"
-                    intensity={36}
-                    radius={18}
-                    padding={12}
-                    style={styles.flex}
-                    accessibilityLabel={`Tidak Hadir: ${noShowCount}`}
-                  >
-                    <View style={styles.miniTileBody}>
+                  {/* 2B. GRID 3-KOLOM METRIK SEKUNDER */}
+                  <View style={styles.threeColRow}>
+                    <View
+                      style={styles.miniTileCard}
+                      accessible
+                      accessibilityLabel={`Tidak Hadir: ${noShowCount}`}
+                    >
                       <Text style={styles.miniTileVal}>{noShowCount}</Text>
                       <View style={styles.miniTileLabelRow}>
                         <View
@@ -866,7 +781,7 @@ export default function RingkasanPemilikScreen() {
                             styles.miniDot,
                             {
                               backgroundColor:
-                                theme.colors.glass.statusWarningAccent,
+                                theme.colors.status.approaching.text,
                             },
                           ]}
                         />
@@ -875,18 +790,12 @@ export default function RingkasanPemilikScreen() {
                         </Text>
                       </View>
                     </View>
-                  </GlassPanel>
 
-                  <GlassPanel
-                    blurTarget={backdropRef}
-                    variant="default"
-                    intensity={36}
-                    radius={18}
-                    padding={12}
-                    style={styles.flex}
-                    accessibilityLabel={`Dibatalkan: ${cancelledCount}`}
-                  >
-                    <View style={styles.miniTileBody}>
+                    <View
+                      style={styles.miniTileCard}
+                      accessible
+                      accessibilityLabel={`Dibatalkan: ${cancelledCount}`}
+                    >
                       <Text style={styles.miniTileVal}>{cancelledCount}</Text>
                       <View style={styles.miniTileLabelRow}>
                         <View
@@ -894,7 +803,7 @@ export default function RingkasanPemilikScreen() {
                             styles.miniDot,
                             {
                               backgroundColor:
-                                theme.colors.glass.statusDangerAccent,
+                                theme.colors.status.cancelled.text,
                             },
                           ]}
                         />
@@ -903,18 +812,12 @@ export default function RingkasanPemilikScreen() {
                         </Text>
                       </View>
                     </View>
-                  </GlassPanel>
 
-                  <GlassPanel
-                    blurTarget={backdropRef}
-                    variant="default"
-                    intensity={36}
-                    radius={18}
-                    padding={12}
-                    style={styles.flex}
-                    accessibilityLabel={`Kedaluwarsa: ${expiredCount}`}
-                  >
-                    <View style={styles.miniTileBody}>
+                    <View
+                      style={styles.miniTileCard}
+                      accessible
+                      accessibilityLabel={`Kedaluwarsa: ${expiredCount}`}
+                    >
                       <Text style={styles.miniTileVal}>{expiredCount}</Text>
                       <View style={styles.miniTileLabelRow}>
                         <View
@@ -928,25 +831,20 @@ export default function RingkasanPemilikScreen() {
                         </Text>
                       </View>
                     </View>
-                  </GlassPanel>
-                </View>
+                  </View>
 
-                {/* 3C. STRIP RATA-RATA DURASI LAYANAN */}
-                <GlassPanel
-                  blurTarget={backdropRef}
-                  variant="default"
-                  intensity={36}
-                  radius={18}
-                  padding={14}
-                  accessibilityLabel={`Rata-rata durasi layanan ${avgServiceText}`}
-                >
-                  <View style={styles.durationStripRow}>
+                  {/* 2C. STRIP RATA-RATA DURASI LAYANAN */}
+                  <View
+                    style={styles.durationStripCard}
+                    accessible
+                    accessibilityLabel={`Rata-rata durasi layanan ${avgServiceText}`}
+                  >
                     <View style={styles.durationLeft}>
                       <View style={styles.durationIconBubble}>
                         <Icon
                           name="time-outline"
-                          size={17}
-                          color={theme.colors.glass.textPrimary}
+                          size={18}
+                          color={theme.colors.primary}
                         />
                       </View>
                       <Text style={styles.durationLabel}>
@@ -955,17 +853,9 @@ export default function RingkasanPemilikScreen() {
                     </View>
                     <Text style={styles.durationVal}>{avgServiceText}</Text>
                   </View>
-                </GlassPanel>
 
-                {/* 3D. GRAFIK 1: AKTIVITAS PER JAM (GROUPED: MASUK vs SELESAI) */}
-                <GlassPanel
-                  blurTarget={backdropRef}
-                  variant="default"
-                  intensity={38}
-                  radius={22}
-                  padding={16}
-                >
-                  <View style={styles.chartInner}>
+                  {/* 2D. GRAFIK 1: AKTIVITAS PER JAM (GROUPED: MASUK vs SELESAI) */}
+                  <View style={styles.chartCard}>
                     <View style={styles.chartHeaderRow}>
                       <View style={styles.mixedHeadingRow}>
                         <Text
@@ -974,17 +864,17 @@ export default function RingkasanPemilikScreen() {
                         >
                           Aktivitas
                         </Text>
-                        <Text style={styles.chartTitleSerif}>Per Jam</Text>
+                        <Text style={styles.chartTitleAccent}>Per Jam</Text>
                       </View>
 
                       {peakHour && peakHour.ticket_count > 0 ? (
-                        <View style={styles.peakGlassBadge}>
+                        <View style={styles.peakBadge}>
                           <Icon
                             name="flame-outline"
                             size={12}
-                            color={theme.colors.glass.textPrimary}
+                            color={theme.colors.primary}
                           />
-                          <Text style={styles.peakGlassText}>
+                          <Text style={styles.peakBadgeText}>
                             Puncak {String(peakHour.hour_wib).padStart(2, '0')}
                             :00 · {peakHour.ticket_count}
                           </Text>
@@ -1001,22 +891,15 @@ export default function RingkasanPemilikScreen() {
                       emptyLabel="Belum ada aktivitas antrean per jam pada tanggal ini."
                     />
                   </View>
-                </GlassPanel>
-              </View>
-            )}
+                </View>
+              )}
 
-            {showAnalyticsMigrationBanner ? (
-              <GlassPanel
-                blurTarget={backdropRef}
-                variant="cobalt"
-                radius={18}
-                padding={14}
-              >
-                <View style={styles.migrationRow}>
+              {showAnalyticsMigrationBanner ? (
+                <View style={styles.migrationCard}>
                   <Icon
                     name="bar-chart-outline"
                     size={18}
-                    color={theme.colors.glass.textPrimary}
+                    color={theme.colors.primary}
                   />
                   <Text style={styles.migrationText}>
                     Grafik analitik jam ramai dan tren 7 hari akan aktif setelah
@@ -1024,153 +907,145 @@ export default function RingkasanPemilikScreen() {
                     Supabase.
                   </Text>
                 </View>
-              </GlassPanel>
-            ) : null}
+              ) : null}
 
-            {/* 4. GRAFIK 2: TREN 7 HARI (SELALU TAMPIL + PENGALIH DETAIL / RINGKAS) */}
-            <View
-              onLayout={(e) => {
-                trendCardRelYRef.current = e.nativeEvent.layout.y;
-                checkTrendVisibleOnScroll(0);
-              }}
-            >
-              <GlassPanel
-                blurTarget={backdropRef}
-                variant="default"
-                intensity={38}
-                radius={22}
-                padding={16}
+              {/* 3. GRAFIK 2: TREN 7 HARI (SELALU TAMPIL + PENGALIH DETAIL / RINGKAS) */}
+              <View
+                onLayout={(e) => {
+                  trendCardRelYRef.current = e.nativeEvent.layout.y;
+                  checkTrendVisibleOnScroll(0);
+                }}
               >
-              <View style={styles.chartInner}>
-                <View style={styles.chartHeaderRow}>
-                  <View style={styles.mixedHeadingRow}>
-                    <Text
-                      style={styles.chartTitleSans}
-                      accessibilityRole="header"
-                    >
-                      Tren
-                    </Text>
-                    <Text style={styles.chartTitleSerif}>7 Hari</Text>
+                <View style={styles.chartCard}>
+                  <View style={styles.chartHeaderRow}>
+                    <View style={styles.mixedHeadingRow}>
+                      <Text
+                        style={styles.chartTitleSans}
+                        accessibilityRole="header"
+                      >
+                        Tren
+                      </Text>
+                      <Text style={styles.chartTitleAccent}>7 Hari</Text>
+                    </View>
+
+                    <View style={styles.trendChipsRow}>
+                      <View style={styles.trendMetaChip}>
+                        <Text style={styles.trendMetaText}>
+                          Total {weeklyTotals.total}
+                        </Text>
+                      </View>
+                      <View style={styles.trendMetaChip}>
+                        <Text style={styles.trendMetaText}>
+                          Selesai {weeklyDoneRate}%
+                        </Text>
+                      </View>
+                    </View>
                   </View>
 
-                  <View style={styles.trendChipsRow}>
-                    <View style={styles.trendMetaChip}>
-                      <Text style={styles.trendMetaText}>
-                        Total {weeklyTotals.total}
+                  {/* Segmented Control Terang dengan kapsul Deep Cobalt meluncur */}
+                  <View
+                    style={styles.segmentedTrack}
+                    onLayout={handleSegmentedLayout}
+                    accessibilityRole="tablist"
+                    accessibilityLabel="Mode tampilan tren 7 hari"
+                  >
+                    {segmentInnerWidth > 0 ? (
+                      <Animated.View
+                        pointerEvents="none"
+                        style={[
+                          styles.segmentedSliderPill,
+                          {
+                            width: segmentInnerWidth / 2,
+                            transform: [{ translateX: segmentSlideX }],
+                          },
+                        ]}
+                      />
+                    ) : null}
+
+                    <PressableScale
+                      onPress={() => setTrendMode('detail')}
+                      scaleTo={0.97}
+                      containerStyle={styles.flex}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: trendMode === 'detail' }}
+                      style={[
+                        styles.segmentedBtn,
+                        trendMode === 'detail' && segmentInnerWidth <= 0
+                          ? styles.segmentedBtnActive
+                          : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.segmentedText,
+                          trendMode === 'detail'
+                            ? styles.segmentedTextActive
+                            : null,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        Detail Status
                       </Text>
-                    </View>
-                    <View style={styles.trendMetaChip}>
-                      <Text style={styles.trendMetaText}>
-                        Selesai {weeklyDoneRate}%
+                    </PressableScale>
+
+                    <PressableScale
+                      onPress={() => setTrendMode('compact')}
+                      scaleTo={0.97}
+                      containerStyle={styles.flex}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: trendMode === 'compact' }}
+                      style={[
+                        styles.segmentedBtn,
+                        trendMode === 'compact' && segmentInnerWidth <= 0
+                          ? styles.segmentedBtnActive
+                          : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.segmentedText,
+                          trendMode === 'compact'
+                            ? styles.segmentedTextActive
+                            : null,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        Ringkas
                       </Text>
-                    </View>
+                    </PressableScale>
                   </View>
-                </View>
 
-                {/* Pengalih Segmented Control Kaca dengan kapsul putih meluncur */}
-                <View
-                  style={styles.segmentedTrack}
-                  onLayout={handleSegmentedLayout}
-                  accessibilityRole="tablist"
-                  accessibilityLabel="Mode tampilan tren 7 hari"
-                >
-                  {segmentInnerWidth > 0 ? (
-                    <Animated.View
-                      pointerEvents="none"
-                      style={[
-                        styles.segmentedSliderPill,
-                        {
-                          width: segmentInnerWidth / 2,
-                          transform: [{ translateX: segmentSlideX }],
-                        },
-                      ]}
-                    />
-                  ) : null}
-
-                  <PressableScale
-                    onPress={() => setTrendMode('detail')}
-                    scaleTo={0.97}
-                    containerStyle={styles.flex}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: trendMode === 'detail' }}
-                    style={[
-                      styles.segmentedBtn,
-                      trendMode === 'detail' && segmentInnerWidth <= 0
-                        ? styles.segmentedBtnActive
-                        : null,
-                    ]}
+                  <AnimatedPopIn
+                    triggerKey={trendMode}
+                    offsetY={6}
+                    fromScale={0.985}
+                    duration={190}
                   >
-                    <Text
-                      style={[
-                        styles.segmentedText,
-                        trendMode === 'detail'
-                          ? styles.segmentedTextActive
-                          : null,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      Detail Status
-                    </Text>
-                  </PressableScale>
-
-                  <PressableScale
-                    onPress={() => setTrendMode('compact')}
-                    scaleTo={0.97}
-                    containerStyle={styles.flex}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: trendMode === 'compact' }}
-                    style={[
-                      styles.segmentedBtn,
-                      trendMode === 'compact' && segmentInnerWidth <= 0
-                        ? styles.segmentedBtnActive
-                        : null,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.segmentedText,
-                        trendMode === 'compact'
-                          ? styles.segmentedTextActive
-                          : null,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      Ringkas
-                    </Text>
-                  </PressableScale>
+                    {trendMode === 'detail' ? (
+                      <MultiSeriesBarChart
+                        mode="stacked"
+                        items={trendDetailData}
+                        legend={trendDetailLegend}
+                        height={166}
+                        animationKey={trendAnimationKey}
+                        emptyLabel="Belum ada riwayat tren 7 hari."
+                      />
+                    ) : (
+                      <TrendLineChart
+                        points={trendLinePoints}
+                        primaryLabel="Total"
+                        secondaryLabel="Selesai"
+                        height={186}
+                        animationKey={trendAnimationKey}
+                        emptyLabel="Belum ada riwayat tren 7 hari."
+                      />
+                    )}
+                  </AnimatedPopIn>
                 </View>
-
-                <AnimatedPopIn
-                  triggerKey={trendMode}
-                  offsetY={6}
-                  fromScale={0.985}
-                  duration={190}
-                >
-                  {trendMode === 'detail' ? (
-                    <MultiSeriesBarChart
-                      mode="stacked"
-                      items={trendDetailData}
-                      legend={trendDetailLegend}
-                      height={166}
-                      animationKey={trendAnimationKey}
-                      emptyLabel="Belum ada riwayat tren 7 hari."
-                    />
-                  ) : (
-                    <TrendLineChart
-                      points={trendLinePoints}
-                      primaryLabel="Total"
-                      secondaryLabel="Selesai"
-                      height={186}
-                      animationKey={trendAnimationKey}
-                      emptyLabel="Belum ada riwayat tren 7 hari."
-                    />
-                  )}
-                </AnimatedPopIn>
               </View>
-            </GlassPanel>
             </View>
-          </View>
-        )}
+          )}
+        </View>
       </ScrollView>
     </View>
   );
@@ -1179,277 +1054,179 @@ export default function RingkasanPemilikScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: theme.colors.glass.backdropDeep,
+    backgroundColor: theme.colors.canvas,
   },
   flex: {
     flex: 1,
   },
-  pressedOpacity: {
-    opacity: 0.78,
+  fullWidth: {
+    width: '100%',
   },
   disabledOpacity: {
-    opacity: 0.36,
+    opacity: 0.4,
   },
-
-  /* ---- SKELETON ---- */
-  skeletonWrap: {
-    flex: 1,
-    paddingHorizontal: theme.spacing.screen,
-    gap: theme.spacing.md,
-  },
-  skeletonHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  skeletonTitleBar: {
-    width: '58%',
-    height: 30,
-    borderRadius: theme.radii.sm,
-    backgroundColor: theme.colors.glass.surfaceElevated,
-  },
-  skeletonTzBadge: {
-    width: 48,
-    height: 26,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.surface,
-  },
-  skeletonDatePill: {
-    width: '100%',
-    height: 58,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.border,
-  },
-  skeletonHero: {
-    width: '100%',
-    height: 128,
-    borderRadius: 24,
-    backgroundColor: theme.colors.glass.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.border,
-  },
-  skeletonSmallTile: {
-    flex: 1,
-    height: 76,
-    borderRadius: 18,
-    backgroundColor: theme.colors.glass.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.border,
-  },
-  skeletonStrip: {
-    width: '100%',
-    height: 54,
-    borderRadius: 18,
-    backgroundColor: theme.colors.glass.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.border,
-  },
-  skeletonChart: {
-    width: '100%',
-    height: 210,
-    borderRadius: 22,
-    backgroundColor: theme.colors.glass.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.border,
-  },
-
-  /* ---- ERROR ---- */
-  errorScreenWrap: {
-    flex: 1,
-    paddingHorizontal: theme.spacing.screen,
-    justifyContent: 'center',
-    gap: theme.spacing.lg,
-  },
-  errorCardBody: {
-    alignItems: 'center',
-    gap: theme.spacing.md,
-  },
-  errorIconCircle: {
-    width: 54,
-    height: 54,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.statusDangerBg,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.statusDangerBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  errorTitle: {
-    fontFamily: theme.fonts.sansBold,
-    fontSize: 18,
-    lineHeight: 25,
-    color: theme.colors.glass.textPrimary,
-    textAlign: 'center',
-  },
-  errorDesc: {
-    fontFamily: theme.fonts.sansRegular,
-    fontSize: 13,
-    lineHeight: 19,
-    color: theme.colors.glass.textSecondary,
-    textAlign: 'center',
-  },
-  whitePillBtn: {
-    minHeight: 50,
-    paddingHorizontal: theme.spacing.xl,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.ctaSurface,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: theme.spacing.sm,
-    alignSelf: 'stretch',
-  },
-  whitePillBtnText: {
-    fontFamily: theme.fonts.sansBold,
-    fontSize: 15,
-    color: theme.colors.glass.ctaText,
-  },
-
-  /* ---- SCROLL & HEADER ---- */
   scrollContent: {
-    paddingHorizontal: theme.spacing.screen,
-    gap: theme.spacing.md + 2,
+    paddingBottom: theme.spacing.xxl,
   },
-  bizHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: theme.spacing.md,
-  },
-  bizTitleWrap: {
-    flex: 1,
-    gap: 1,
-  },
-  bizNameSerif: {
-    fontFamily: theme.fonts.serifItalic,
-    fontSize: 29,
-    lineHeight: 34,
-    color: theme.colors.glass.textPrimary,
-  },
-  bizSubtitle: {
-    fontFamily: theme.fonts.sansMedium,
-    fontSize: 13,
-    lineHeight: 18,
-    color: theme.colors.glass.textSecondary,
-  },
-  tzGlassBadge: {
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: 5,
+
+  /* ---- HEADER WIB & DATE NAVIGATOR ---- */
+  tzBadge: {
+    backgroundColor: theme.colors.onPrimaryTranslucent,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.surfaceElevated,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.border,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
   tzBadgeText: {
     fontFamily: theme.fonts.sansBold,
-    fontSize: 11,
-    letterSpacing: 0.6,
-    color: theme.colors.glass.textPrimary,
+    fontSize: 11.5,
+    color: theme.colors.white,
+    letterSpacing: 0.5,
   },
-
-  /* ---- DATE NAVIGATOR ---- */
   dateNavWrap: {
     gap: theme.spacing.sm,
   },
-  datePillInner: {
+  datePillShell: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: theme.spacing.sm,
-  },
-  arrowGlassCircle: {
-    width: 44,
-    height: 44,
+    backgroundColor: theme.colors.white,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.surfaceElevated,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.border,
+    padding: 5,
+    ...theme.shadows.soft,
+  },
+  arrowCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dateCenter: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 1,
+    paddingHorizontal: theme.spacing.sm,
   },
   dateLabelText: {
-    fontFamily: theme.fonts.sansBold,
-    fontSize: 15,
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 14,
     lineHeight: 20,
-    color: theme.colors.glass.textPrimary,
-    textAlign: 'center',
+    color: theme.colors.ink,
+    fontVariant: ['tabular-nums'],
   },
   dateSubText: {
     fontFamily: theme.fonts.sansMedium,
-    fontSize: 12,
-    lineHeight: 16,
-    color: theme.colors.glass.textMuted,
-    textAlign: 'center',
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: theme.colors.accent,
+    fontVariant: ['tabular-nums'],
   },
   resetRow: {
     alignItems: 'center',
   },
   resetTodayPill: {
-    minHeight: 38,
-    paddingHorizontal: theme.spacing.lg,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.ctaSurface,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    backgroundColor: theme.colors.onPrimaryTranslucent,
+    borderRadius: theme.radii.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
   },
   resetTodayText: {
     fontFamily: theme.fonts.sansBold,
     fontSize: 12,
-    color: theme.colors.glass.ctaText,
+    color: theme.colors.white,
   },
 
-  /* ---- CONTENT STACKS ---- */
+  /* ---- BODY ---- */
+  bodyContent: {
+    paddingHorizontal: theme.spacing.screen,
+    paddingTop: theme.spacing.lg,
+    gap: theme.spacing.lg,
+  },
   contentStack: {
-    gap: theme.spacing.md + 2,
+    gap: theme.spacing.lg,
   },
   dailyStack: {
     gap: theme.spacing.md,
   },
 
-  /* ---- EMPTY DAY ---- */
-  emptyBlock: {
+  /* ---- ERROR & EMPTY ---- */
+  errorCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: 24,
+    padding: 24,
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: theme.spacing.xs,
-  },
-  emptyIconCircle: {
-    width: 46,
-    height: 46,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.surfaceElevated,
+    gap: theme.spacing.md,
     borderWidth: 1,
-    borderColor: theme.colors.glass.border,
+    borderColor: theme.colors.borderSoft,
+    ...theme.shadows.soft,
+  },
+  errorIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.status.cancelled.background,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
+  },
+  errorTitle: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 18,
+    color: theme.colors.ink,
+    textAlign: 'center',
+  },
+  errorDesc: {
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: theme.colors.slateText,
+    textAlign: 'center',
+  },
+  whiteCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: 24,
+    padding: 22,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSoft,
+    ...theme.shadows.soft,
+  },
+  emptyBlock: {
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  emptyIconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyTitle: {
     fontFamily: theme.fonts.sansBold,
     fontSize: 16,
-    color: theme.colors.glass.textPrimary,
+    color: theme.colors.ink,
     textAlign: 'center',
   },
   emptyDesc: {
     fontFamily: theme.fonts.sansRegular,
     fontSize: 13,
     lineHeight: 19,
-    color: theme.colors.glass.textSecondary,
+    color: theme.colors.slateText,
     textAlign: 'center',
-    maxWidth: 280,
   },
 
   /* ---- HERO KPI CARD ---- */
-  heroCardBody: {
+  heroKpiCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: 24,
+    padding: 18,
     gap: theme.spacing.md,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSoft,
+    ...theme.shadows.soft,
   },
   heroTopRow: {
     flexDirection: 'row',
@@ -1461,16 +1238,16 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   heroLabel: {
-    fontFamily: theme.fonts.sansMedium,
-    fontSize: 13,
-    color: theme.colors.glass.textSecondary,
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 12.5,
+    color: theme.colors.slateText,
   },
   heroValue: {
     fontFamily: theme.fonts.sansExtraBold,
-    fontSize: 44,
+    fontSize: 48,
     lineHeight: 50,
+    color: theme.colors.primary,
     letterSpacing: -1,
-    color: theme.colors.glass.textPrimary,
     fontVariant: ['tabular-nums'],
   },
   heroRightGroup: {
@@ -1479,22 +1256,22 @@ const styles = StyleSheet.create({
   },
   heroPctValue: {
     fontFamily: theme.fonts.sansExtraBold,
-    fontSize: 26,
-    lineHeight: 30,
-    color: theme.colors.glass.textPrimary,
+    fontSize: 24,
+    lineHeight: 28,
+    color: theme.colors.statusInk.called,
     fontVariant: ['tabular-nums'],
   },
   heroDoneSub: {
-    fontFamily: theme.fonts.sansMedium,
+    fontFamily: theme.fonts.sansSemiBold,
     fontSize: 12,
-    color: theme.colors.glass.textSecondary,
+    color: theme.colors.slateText,
     fontVariant: ['tabular-nums'],
   },
   progressTrack: {
     width: '100%',
-    height: 8,
+    height: 10,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.divider,
+    backgroundColor: theme.colors.canvas,
     overflow: 'hidden',
   },
   progressFill: {
@@ -1510,54 +1287,66 @@ const styles = StyleSheet.create({
   heroFootnoteText: {
     fontFamily: theme.fonts.sansMedium,
     fontSize: 12,
-    color: theme.colors.glass.textMuted,
+    color: theme.colors.slateText,
   },
   heroFootnoteRatio: {
-    fontFamily: theme.fonts.sansSemiBold,
+    fontFamily: theme.fonts.sansBold,
     fontSize: 12,
-    color: theme.colors.glass.textSecondary,
+    color: theme.colors.ink,
     fontVariant: ['tabular-nums'],
   },
 
-  /* ---- 3-COLUMN SECONDARY KPI ---- */
+  /* ---- 3-COL MINI TILES ---- */
   threeColRow: {
     flexDirection: 'row',
     gap: theme.spacing.sm + 2,
   },
-  miniTileBody: {
+  miniTileCard: {
+    flex: 1,
+    backgroundColor: theme.colors.white,
+    borderRadius: 18,
+    padding: 12,
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 4,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSoft,
+    ...theme.shadows.soft,
   },
   miniTileVal: {
     fontFamily: theme.fonts.sansExtraBold,
     fontSize: 22,
     lineHeight: 28,
-    color: theme.colors.glass.textPrimary,
+    color: theme.colors.ink,
     fontVariant: ['tabular-nums'],
   },
   miniTileLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
   },
   miniDot: {
-    width: 6,
-    height: 6,
-    borderRadius: theme.radii.pill,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
   miniTileLabel: {
-    fontFamily: theme.fonts.sansMedium,
+    fontFamily: theme.fonts.sansSemiBold,
     fontSize: 11,
-    color: theme.colors.glass.textSecondary,
+    color: theme.colors.slateText,
   },
 
-  /* ---- AVG DURATION STRIP ---- */
-  durationStripRow: {
+  /* ---- DURATION STRIP ---- */
+  durationStripCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: 18,
+    padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: theme.spacing.md,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSoft,
+    ...theme.shadows.soft,
   },
   durationLeft: {
     flexDirection: 'row',
@@ -1566,45 +1355,35 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   durationIconBubble: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.statusCobaltBg,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.statusCobaltBorder,
+    backgroundColor: theme.colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   durationLabel: {
-    fontFamily: theme.fonts.sansMedium,
-    fontSize: 14,
-    color: theme.colors.glass.textPrimary,
-    flexShrink: 1,
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 13.5,
+    color: theme.colors.ink,
+    flex: 1,
   },
   durationVal: {
-    fontFamily: theme.fonts.sansBold,
+    fontFamily: theme.fonts.sansExtraBold,
     fontSize: 16,
-    color: theme.colors.glass.textPrimary,
+    color: theme.colors.primary,
     fontVariant: ['tabular-nums'],
   },
 
-  /* ---- MIGRATION BANNER ---- */
-  migrationRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: theme.spacing.sm + 2,
-  },
-  migrationText: {
-    flex: 1,
-    fontFamily: theme.fonts.sansRegular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: theme.colors.glass.textPrimary,
-  },
-
-  /* ---- CHARTS & SEGMENTED CONTROL ---- */
-  chartInner: {
+  /* ---- CHART CARDS ---- */
+  chartCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: 22,
+    padding: 16,
     gap: theme.spacing.md,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSoft,
+    ...theme.shadows.soft,
   },
   chartHeaderRow: {
     flexDirection: 'row',
@@ -1616,35 +1395,35 @@ const styles = StyleSheet.create({
   mixedHeadingRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    gap: 6,
+    gap: 5,
   },
   chartTitleSans: {
-    fontFamily: theme.fonts.sansBold,
-    fontSize: 16,
-    lineHeight: 22,
-    color: theme.colors.glass.textPrimary,
-  },
-  chartTitleSerif: {
-    fontFamily: theme.fonts.serifItalic,
-    fontSize: 22,
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 18,
     lineHeight: 24,
-    color: theme.colors.glass.textPrimary,
+    letterSpacing: -0.3,
+    color: theme.colors.ink,
   },
-  peakGlassBadge: {
+  chartTitleAccent: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 18,
+    lineHeight: 24,
+    letterSpacing: -0.3,
+    color: theme.colors.primary,
+  },
+  peakBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: theme.spacing.sm + 2,
-    paddingVertical: 4,
+    backgroundColor: theme.colors.primarySoft,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.statusCobaltBg,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.statusCobaltBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
-  peakGlassText: {
-    fontFamily: theme.fonts.sansSemiBold,
-    fontSize: 11,
-    color: theme.colors.glass.textPrimary,
+  peakBadgeText: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 11.5,
+    color: theme.colors.primary,
     fontVariant: ['tabular-nums'],
   },
   trendChipsRow: {
@@ -1653,27 +1432,26 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   trendMetaChip: {
-    paddingHorizontal: theme.spacing.sm + 2,
-    paddingVertical: 4,
+    backgroundColor: theme.colors.primarySoft,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.surfaceElevated,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.border,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
   trendMetaText: {
-    fontFamily: theme.fonts.sansSemiBold,
-    fontSize: 11,
-    color: theme.colors.glass.textSecondary,
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 11.5,
+    color: theme.colors.primary,
     fontVariant: ['tabular-nums'],
   },
+
+  /* ---- SEGMENTED CONTROL ---- */
   segmentedTrack: {
     flexDirection: 'row',
-    position: 'relative',
-    backgroundColor: theme.colors.glass.surfaceMuted,
+    alignItems: 'center',
+    backgroundColor: theme.colors.canvas,
     borderRadius: theme.radii.pill,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.border,
     padding: 4,
+    position: 'relative',
   },
   segmentedSliderPill: {
     position: 'absolute',
@@ -1681,26 +1459,43 @@ const styles = StyleSheet.create({
     bottom: 4,
     left: 4,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.ctaSurface,
+    backgroundColor: theme.colors.primary,
+    ...theme.shadows.soft,
   },
   segmentedBtn: {
     minHeight: 38,
     borderRadius: theme.radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.md,
   },
   segmentedBtnActive: {
-    backgroundColor: theme.colors.glass.ctaSurface,
+    backgroundColor: theme.colors.primary,
   },
   segmentedText: {
     fontFamily: theme.fonts.sansSemiBold,
-    fontSize: 12,
-    color: theme.colors.glass.textSecondary,
-    textAlign: 'center',
+    fontSize: 13,
+    color: theme.colors.slateText,
   },
   segmentedTextActive: {
     fontFamily: theme.fonts.sansBold,
-    color: theme.colors.glass.ctaText,
+    color: theme.colors.white,
+  },
+
+  /* ---- MIGRATION BANNER ---- */
+  migrationCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm + 2,
+    backgroundColor: theme.colors.primarySoft,
+    borderRadius: 18,
+    padding: 14,
+  },
+  migrationText: {
+    flex: 1,
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: theme.colors.primary,
   },
 });

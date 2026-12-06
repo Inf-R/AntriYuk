@@ -111,7 +111,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         setSession(nextSession);
 
         if (nextSession?.user) {
-          void loadRoleAndBusiness(nextSession.user.id);
+          if (event !== 'TOKEN_REFRESHED') {
+            void loadRoleAndBusiness(nextSession.user.id);
+          }
         } else {
           setProfile(null);
           setOwnerBusinessId(null);
@@ -159,17 +161,27 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
-    setIsLoading(true);
     try {
       await clearCachedActiveTicket();
       await unregisterCurrentPushToken();
-      await supabase.auth.signOut();
+      try {
+        const { error } = await supabase.auth.signOut();
+        if (error) {
+          await supabase.auth.signOut({ scope: 'local' });
+        }
+      } catch {
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch {
+          // Tetap bersihkan state lokal meskipun jaringan bermasalah
+        }
+      }
+    } finally {
       setSession(null);
       setProfile(null);
       setOwnerBusinessId(null);
       setIsResettingPassword(false);
       setPendingBusinessId(null);
-    } finally {
       setIsLoading(false);
     }
   }, []);
@@ -182,15 +194,23 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
     await clearCachedActiveTicket();
     try {
-      await supabase.auth.signOut();
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) {
+        await supabase.auth.signOut({ scope: 'local' });
+      }
     } catch {
-      // Sesi user sudah terhapus di server oleh delete_my_account
+      try {
+        await supabase.auth.signOut({ scope: 'local' });
+      } catch {
+        // Sesi user sudah terhapus di server oleh delete_my_account
+      }
     }
     setSession(null);
     setProfile(null);
     setOwnerBusinessId(null);
     setIsResettingPassword(false);
     setPendingBusinessId(null);
+    setIsLoading(false);
   }, []);
 
   const value = useMemo<SessionContextValue>(

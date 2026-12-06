@@ -57,8 +57,19 @@ export { TicketCard } from './TicketCard';
 export type { TicketCardProps } from './TicketCard';
 export { Timeline } from './Timeline';
 export type { TimelineProps, TimelineStepItem } from './Timeline';
-export { BottomTabs } from './BottomTabs';
+export { BottomTabs, LIGHT_TAB_BAR_HEIGHT } from './BottomTabs';
 export type { BottomTabsProps, BottomTabItemConfig } from './BottomTabs';
+export {
+  CobaltGradientFill,
+  CurvedCobaltHeader,
+  CobaltPillInput,
+  CobaltGradientButton,
+} from './CobaltChrome';
+export type {
+  CurvedCobaltHeaderProps,
+  CobaltPillInputProps,
+  CobaltGradientButtonProps,
+} from './CobaltChrome';
 export {
   PressableScale,
   AnimatedSheetContent,

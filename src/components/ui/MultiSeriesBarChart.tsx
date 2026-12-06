@@ -122,6 +122,8 @@ export interface MultiSeriesBarChartProps {
   emptyLabel?: string;
   /** Ubah kunci ini untuk memutar ulang animasi pertumbuhan batang (mis. saat tab fokus atau ganti tanggal). */
   animationKey?: string | number;
+  /** Permukaan latar tempat grafik dirender. Default 'light' (kartu putih bersih). */
+  surface?: 'light' | 'glass';
 }
 
 export function MultiSeriesBarChart({
@@ -131,7 +133,9 @@ export function MultiSeriesBarChart({
   height = 166,
   emptyLabel = 'Belum ada data untuk ditampilkan.',
   animationKey,
+  surface = 'light',
 }: MultiSeriesBarChartProps) {
+  const isGlass = surface === 'glass';
   const reduceMotion = useReducedMotion();
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
@@ -156,7 +160,9 @@ export function MultiSeriesBarChart({
   if (items.length === 0) {
     return (
       <View style={styles.emptyWrap}>
-        <Text style={styles.emptyText}>{emptyLabel}</Text>
+        <Text style={[styles.emptyText, isGlass ? styles.emptyTextGlass : null]}>
+          {emptyLabel}
+        </Text>
       </View>
     );
   }
@@ -220,7 +226,11 @@ export function MultiSeriesBarChart({
             accessibilityState={{ selected: isSelected }}
             style={({ pressed }) => [
               styles.barCol,
-              isSelected ? styles.barColSelected : null,
+              isSelected
+                ? isGlass
+                  ? styles.barColSelectedGlass
+                  : styles.barColSelected
+                : null,
               pressed ? styles.barColPressed : null,
             ]}
           >
@@ -251,7 +261,9 @@ export function MultiSeriesBarChart({
                               backgroundColor:
                                 seg.value > 0
                                   ? seg.color
-                                  : theme.colors.glass.divider,
+                                  : isGlass
+                                    ? theme.colors.glass.divider
+                                    : theme.colors.borderSoft,
                             },
                           ]}
                         />
@@ -261,7 +273,12 @@ export function MultiSeriesBarChart({
                 </View>
               ) : totalStacked === 0 ? (
                 <View style={styles.stackedTrack}>
-                  <View style={styles.zeroDash} />
+                  <View
+                    style={[
+                      styles.zeroDash,
+                      isGlass ? styles.zeroDashGlass : null,
+                    ]}
+                  />
                 </View>
               ) : (
                 <AnimatedRiseBar
@@ -290,7 +307,12 @@ export function MultiSeriesBarChart({
             <Text
               style={[
                 styles.xLabel,
-                isHighlighted ? styles.xLabelHighlight : null,
+                isGlass ? styles.xLabelGlass : null,
+                isHighlighted
+                  ? isGlass
+                    ? styles.xLabelHighlightGlass
+                    : styles.xLabelHighlight
+                  : null,
               ]}
               numberOfLines={1}
             >
@@ -312,8 +334,20 @@ export function MultiSeriesBarChart({
           fromScale={0.98}
           duration={180}
         >
-          <View style={styles.tooltipPill} accessibilityLiveRegion="polite">
-            <Text style={styles.tooltipTitle} numberOfLines={1}>
+          <View
+            style={[
+              styles.tooltipPill,
+              isGlass ? styles.tooltipPillGlass : null,
+            ]}
+            accessibilityLiveRegion="polite"
+          >
+            <Text
+              style={[
+                styles.tooltipTitle,
+                isGlass ? styles.tooltipTitleGlass : null,
+              ]}
+              numberOfLines={1}
+            >
               {selectedItem.tooltipTitle}
             </Text>
             <View style={styles.tooltipValuesRow}>
@@ -322,7 +356,12 @@ export function MultiSeriesBarChart({
                   <View
                     style={[styles.tooltipDot, { backgroundColor: seg.color }]}
                   />
-                  <Text style={styles.tooltipValueText}>
+                  <Text
+                    style={[
+                      styles.tooltipValueText,
+                      isGlass ? styles.tooltipValueTextGlass : null,
+                    ]}
+                  >
                     {seg.label}: {seg.value}
                   </Text>
                 </View>
@@ -335,9 +374,13 @@ export function MultiSeriesBarChart({
       {/* Area grafik + garis kisi Y-axis */}
       <View style={styles.chartFrame}>
         <View style={[styles.yAxisCol, { height: plotHeight }]}>
-          <Text style={styles.yTick}>{scaleMax}</Text>
-          <Text style={styles.yTick}>{scaleMid}</Text>
-          <Text style={styles.yTick}>0</Text>
+          <Text style={[styles.yTick, isGlass ? styles.yTickGlass : null]}>
+            {scaleMax}
+          </Text>
+          <Text style={[styles.yTick, isGlass ? styles.yTickGlass : null]}>
+            {scaleMid}
+          </Text>
+          <Text style={[styles.yTick, isGlass ? styles.yTickGlass : null]}>0</Text>
         </View>
 
         <View style={styles.gridAndBarsWrap}>
@@ -346,9 +389,9 @@ export function MultiSeriesBarChart({
             pointerEvents="none"
             style={[styles.gridOverlay, { height: plotHeight }]}
           >
-            <View style={styles.gridLine} />
-            <View style={styles.gridLine} />
-            <View style={styles.gridLine} />
+            <View style={[styles.gridLine, isGlass ? styles.gridLineGlass : null]} />
+            <View style={[styles.gridLine, isGlass ? styles.gridLineGlass : null]} />
+            <View style={[styles.gridLine, isGlass ? styles.gridLineGlass : null]} />
           </View>
 
           {isScrollable ? (
@@ -373,7 +416,14 @@ export function MultiSeriesBarChart({
               <View
                 style={[styles.legendDot, { backgroundColor: entry.color }]}
               />
-              <Text style={styles.legendLabel}>{entry.label}</Text>
+              <Text
+                style={[
+                  styles.legendLabel,
+                  isGlass ? styles.legendLabelGlass : null,
+                ]}
+              >
+                {entry.label}
+              </Text>
             </View>
           ))}
         </View>
@@ -394,21 +444,31 @@ const styles = StyleSheet.create({
   emptyText: {
     fontFamily: theme.fonts.sansRegular,
     fontSize: 13,
-    color: theme.colors.glass.textSecondary,
+    color: theme.colors.slateText,
     textAlign: 'center',
   },
+  emptyTextGlass: {
+    color: theme.colors.glass.textSecondary,
+  },
   tooltipPill: {
-    backgroundColor: theme.colors.glass.surfaceElevated,
+    backgroundColor: theme.colors.primarySoft,
     borderWidth: 1,
-    borderColor: theme.colors.glass.borderHighlight,
+    borderColor: theme.colors.statusBorder.info,
     borderRadius: theme.radii.button,
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.sm,
     gap: 4,
   },
+  tooltipPillGlass: {
+    backgroundColor: theme.colors.glass.surfaceElevated,
+    borderColor: theme.colors.glass.borderHighlight,
+  },
   tooltipTitle: {
     fontFamily: theme.fonts.sansBold,
     fontSize: 12,
+    color: theme.colors.primary,
+  },
+  tooltipTitleGlass: {
     color: theme.colors.glass.textPrimary,
   },
   tooltipValuesRow: {
@@ -429,8 +489,11 @@ const styles = StyleSheet.create({
   tooltipValueText: {
     fontFamily: theme.fonts.sansSemiBold,
     fontSize: 12,
-    color: theme.colors.glass.textSecondary,
+    color: theme.colors.ink,
     fontVariant: ['tabular-nums'],
+  },
+  tooltipValueTextGlass: {
+    color: theme.colors.glass.textSecondary,
   },
   chartFrame: {
     flexDirection: 'row',
@@ -446,8 +509,11 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.sansMedium,
     fontSize: 10,
     lineHeight: 12,
-    color: theme.colors.glass.textMuted,
+    color: theme.colors.slateText,
     fontVariant: ['tabular-nums'],
+  },
+  yTickGlass: {
+    color: theme.colors.glass.textMuted,
   },
   gridAndBarsWrap: {
     flex: 1,
@@ -462,6 +528,9 @@ const styles = StyleSheet.create({
   },
   gridLine: {
     height: 1,
+    backgroundColor: theme.colors.borderSoft,
+  },
+  gridLineGlass: {
     backgroundColor: theme.colors.glass.divider,
   },
   scrollContent: {
@@ -489,6 +558,9 @@ const styles = StyleSheet.create({
     width: 40,
   },
   barColSelected: {
+    backgroundColor: theme.colors.canvas,
+  },
+  barColSelectedGlass: {
     backgroundColor: theme.colors.glass.surfaceMuted,
   },
   barColPressed: {
@@ -528,16 +600,26 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 2,
     borderRadius: 1,
+    backgroundColor: theme.colors.borderSoft,
+  },
+  zeroDashGlass: {
     backgroundColor: theme.colors.glass.divider,
   },
   xLabel: {
     fontFamily: theme.fonts.sansMedium,
     fontSize: 10,
     lineHeight: 14,
-    color: theme.colors.glass.textMuted,
+    color: theme.colors.slateText,
     fontVariant: ['tabular-nums'],
   },
+  xLabelGlass: {
+    color: theme.colors.glass.textMuted,
+  },
   xLabelHighlight: {
+    fontFamily: theme.fonts.sansBold,
+    color: theme.colors.primary,
+  },
+  xLabelHighlightGlass: {
     fontFamily: theme.fonts.sansBold,
     color: theme.colors.glass.textPrimary,
   },
@@ -562,6 +644,9 @@ const styles = StyleSheet.create({
   legendLabel: {
     fontFamily: theme.fonts.sansMedium,
     fontSize: 12,
+    color: theme.colors.slateText,
+  },
+  legendLabelGlass: {
     color: theme.colors.glass.textSecondary,
   },
 });

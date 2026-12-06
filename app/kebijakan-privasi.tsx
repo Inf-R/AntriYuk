@@ -1,35 +1,46 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OfflineBanner } from '@/components/OfflineBanner';
-import { Banner, Card, Screen, ScreenHeader } from '@/components/ui';
+import { Banner, CurvedCobaltHeader } from '@/components/ui';
 import { theme } from '@/lib/theme';
 
 export default function KebijakanPrivasiScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   return (
-    <Screen
-      edges={['top', 'left', 'right', 'bottom']}
-      header={
-        <ScreenHeader
-          title="Kebijakan Privasi"
-          onBack={router.canGoBack() ? () => router.back() : undefined}
-          backAccessibilityLabel="Kembali dari Kebijakan Privasi"
-        />
-      }
-    >
+    <View style={styles.root}>
+      <StatusBar style="light" />
       <Stack.Screen options={{ headerShown: false }} />
-      <OfflineBanner />
 
-      <View style={styles.stack}>
+      <CurvedCobaltHeader
+        title="Kebijakan"
+        titleAccent="Privasi"
+        subtitle="Pelindungan data pribadi dan hak pengguna AntriYuk"
+        onBack={router.canGoBack() ? () => router.back() : undefined}
+        backAccessibilityLabel="Kembali dari Kebijakan Privasi"
+      />
+
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom, theme.spacing.lg) + 16 },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <OfflineBanner />
+
         <Banner
           tone="warning"
           title="Catatan Penting (Bukan Nasihat Hukum)"
           message="Dokumen ini adalah draf ringkas kebijakan privasi aplikasi proyek akademik AntriYuk dan bukan merupakan nasihat hukum resmi. Pengelola usaha atau pengembang yang merilis aplikasi ke publik wajib meninjau ulang dokumen ini bersama penasihat hukum."
         />
 
-        <Card style={styles.card}>
+        <View style={styles.card}>
           <Text style={styles.title} accessibilityRole="header">
             Kebijakan Privasi AntriYuk
           </Text>
@@ -122,56 +133,85 @@ export default function KebijakanPrivasiScreen() {
             <Text style={styles.contactText}>Email Kontak: [ISI ALAMAT EMAIL KONTAK]</Text>
             <Text style={styles.contactText}>Alamat / Instansi: [ISI ALAMAT / PROGRAM STUDI]</Text>
           </View>
-        </Card>
-      </View>
-    </Screen>
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  stack: {
+  root: {
+    flex: 1,
+    backgroundColor: theme.colors.canvas,
+  },
+  flex: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: theme.spacing.screen,
+    paddingTop: theme.spacing.lg,
     gap: theme.spacing.lg,
   },
   card: {
+    backgroundColor: theme.colors.white,
+    borderRadius: 24,
+    padding: theme.spacing.screen,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSoft,
     gap: theme.spacing.sm,
+    ...theme.shadows.soft,
   },
   title: {
-    ...theme.typography.title,
-    fontSize: 22,
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 20,
+    lineHeight: 27,
+    color: theme.colors.ink,
   },
   caption: {
-    ...theme.typography.caption,
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: theme.colors.slateText,
     marginBottom: theme.spacing.xs,
   },
   sectionTitle: {
-    ...theme.typography.subtitle,
-    fontSize: 16,
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 15.5,
+    lineHeight: 22,
+    color: theme.colors.primary,
     marginTop: theme.spacing.sm,
   },
   paragraph: {
-    ...theme.typography.bodyLg,
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 14.5,
+    lineHeight: 21,
     color: theme.colors.ink,
   },
   bulletList: {
-    gap: theme.spacing.xs,
+    gap: theme.spacing.xs + 2,
     paddingLeft: theme.spacing.xs,
   },
   bulletItem: {
-    ...theme.typography.bodyLg,
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 14.5,
+    lineHeight: 21,
     color: theme.colors.ink,
   },
   bold: {
-    fontWeight: '700',
+    fontFamily: theme.fonts.sansBold,
+    color: theme.colors.ink,
   },
   contactBox: {
-    backgroundColor: theme.colors.canvas,
-    borderRadius: theme.radii.tile,
+    backgroundColor: theme.colors.primarySoft,
+    borderRadius: 16,
     padding: theme.spacing.lg,
     gap: theme.spacing.xs,
     marginTop: theme.spacing.xs,
   },
   contactText: {
-    ...theme.typography.bodyBold,
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 13.5,
+    lineHeight: 19,
     color: theme.colors.primary,
   },
 });

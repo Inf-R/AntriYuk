@@ -54,6 +54,8 @@ export interface TrendLineChartProps {
   emptyLabel?: string;
   /** Ubah kunci ini untuk memutar ulang animasi sapuan garis kiri-ke-kanan. */
   animationKey?: string | number;
+  /** Permukaan latar tempat grafik dirender. Default 'light' (kartu putih bersih). */
+  surface?: 'light' | 'glass';
 }
 
 interface Coord {
@@ -153,12 +155,23 @@ export function TrendLineChart({
   points,
   primaryLabel = 'Total',
   secondaryLabel = 'Selesai',
-  primaryColor = theme.colors.glass.textPrimary,
-  secondaryColor = theme.colors.accent,
+  primaryColor,
+  secondaryColor,
   height = 178,
   emptyLabel = 'Belum ada riwayat tren 7 hari.',
   animationKey,
+  surface = 'light',
 }: TrendLineChartProps) {
+  const isGlass = surface === 'glass';
+  const resolvedPrimaryColor =
+    primaryColor ??
+    (isGlass ? theme.colors.glass.textPrimary : theme.colors.primary);
+  const resolvedSecondaryColor =
+    secondaryColor ??
+    (isGlass ? theme.colors.accent : theme.colors.status.called.text);
+  const gridStrokeColor = isGlass
+    ? theme.colors.glass.divider
+    : theme.colors.borderSoft;
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const reduceMotion = useReducedMotion();
   const [plotWidth, setPlotWidth] = useState<number>(260);
@@ -285,7 +298,9 @@ export function TrendLineChart({
   if (points.length === 0) {
     return (
       <View style={styles.emptyWrap}>
-        <Text style={styles.emptyText}>{emptyLabel}</Text>
+        <Text style={[styles.emptyText, isGlass ? styles.emptyTextGlass : null]}>
+          {emptyLabel}
+        </Text>
       </View>
     );
   }
@@ -384,20 +399,27 @@ export function TrendLineChart({
             },
           ]}
         >
-          <Text style={styles.yTick}>{scaleMax}</Text>
-          <Text style={styles.yTick}>{scaleMid}</Text>
-          <Text style={styles.yTick}>0</Text>
+          <Text style={[styles.yTick, isGlass ? styles.yTickGlass : null]}>
+            {scaleMax}
+          </Text>
+          <Text style={[styles.yTick, isGlass ? styles.yTickGlass : null]}>
+            {scaleMid}
+          </Text>
+          <Text style={[styles.yTick, isGlass ? styles.yTickGlass : null]}>
+            0
+          </Text>
         </View>
 
         {/* Kanvas garis + pil mengambang + sumbu X */}
         <View style={styles.plotColumn} onLayout={handlePlotLayout}>
-          {/* Pil putih mengambang yang muncul lembut lalu meluncur mulus di atas pilar sorot */}
+          {/* Pil mengambang yang muncul lembut lalu meluncur mulus di atas pilar sorot */}
           <View style={[styles.floatingPillTrack, { height: pillHeaderSpace }]}>
             {selectedPoint ? (
               <Animated.View
                 onLayout={handlePillLayout}
                 style={[
                   styles.floatingPill,
+                  isGlass ? styles.floatingPillGlass : null,
                   {
                     opacity: highlightOpacity,
                     transform: [
@@ -410,11 +432,28 @@ export function TrendLineChart({
                 accessibilityLiveRegion="polite"
                 accessibilityLabel={`${selectedPoint.tooltipTitle}: ${primaryLabel} ${selectedPoint.primaryValue}, ${secondaryLabel} ${selectedPoint.secondaryValue}`}
               >
-                <Text style={styles.floatingPillPrimary}>
+                <Text
+                  style={[
+                    styles.floatingPillPrimary,
+                    isGlass ? styles.floatingPillPrimaryGlass : null,
+                  ]}
+                >
                   {selectedPoint.primaryValue}
                 </Text>
-                <Text style={styles.floatingPillSep}>·</Text>
-                <Text style={styles.floatingPillSecondary}>
+                <Text
+                  style={[
+                    styles.floatingPillSep,
+                    isGlass ? styles.floatingPillSepGlass : null,
+                  ]}
+                >
+                  ·
+                </Text>
+                <Text
+                  style={[
+                    styles.floatingPillSecondary,
+                    isGlass ? styles.floatingPillSecondaryGlass : null,
+                  ]}
+                >
                   {selectedPoint.secondaryValue} sls
                 </Text>
               </Animated.View>
@@ -436,7 +475,7 @@ export function TrendLineChart({
                     y1={topPad}
                     x2={plotWidth}
                     y2={topPad}
-                    stroke={theme.colors.glass.divider}
+                    stroke={gridStrokeColor}
                     strokeWidth={1}
                   />
                   <Line
@@ -444,7 +483,7 @@ export function TrendLineChart({
                     y1={topPad + drawableHeight / 2}
                     x2={plotWidth}
                     y2={topPad + drawableHeight / 2}
-                    stroke={theme.colors.glass.divider}
+                    stroke={gridStrokeColor}
                     strokeWidth={1}
                   />
                   <Line
@@ -452,12 +491,12 @@ export function TrendLineChart({
                     y1={baselineY}
                     x2={plotWidth}
                     y2={baselineY}
-                    stroke={theme.colors.glass.divider}
+                    stroke={gridStrokeColor}
                     strokeWidth={1}
                   />
                 </Svg>
 
-                {/* Lapisan 2: Area gradasi & kedua garis bercahaya tersapu mulus dari kiri ke kanan */}
+                {/* Lapisan 2: Area gradasi & kedua garis tersapu mulus dari kiri ke kanan */}
                 <Animated.View
                   pointerEvents="none"
                   style={[
@@ -483,13 +522,17 @@ export function TrendLineChart({
                         >
                           <Stop
                             offset="0%"
-                            stopColor={theme.colors.accent}
-                            stopOpacity="0.30"
+                            stopColor={
+                              isGlass
+                                ? theme.colors.accent
+                                : resolvedPrimaryColor
+                            }
+                            stopOpacity={isGlass ? '0.30' : '0.18'}
                           />
                           <Stop
                             offset="65%"
                             stopColor={theme.colors.primary}
-                            stopOpacity="0.10"
+                            stopOpacity={isGlass ? '0.10' : '0.05'}
                           />
                           <Stop
                             offset="100%"
@@ -507,12 +550,12 @@ export function TrendLineChart({
                         >
                           <Stop
                             offset="0%"
-                            stopColor={secondaryColor}
-                            stopOpacity="0.22"
+                            stopColor={resolvedSecondaryColor}
+                            stopOpacity={isGlass ? '0.22' : '0.16'}
                           />
                           <Stop
                             offset="100%"
-                            stopColor={secondaryColor}
+                            stopColor={resolvedSecondaryColor}
                             stopOpacity="0"
                           />
                         </LinearGradient>
@@ -531,46 +574,50 @@ export function TrendLineChart({
                         />
                       ) : null}
 
-                      {/* Garis 2: Selesai (Vivid Cobalt + glow halus) */}
+                      {/* Garis 2: Selesai */}
                       {secondaryPath ? (
                         <>
                           <Path
                             d={secondaryPath}
                             fill="none"
-                            stroke={secondaryColor}
+                            stroke={resolvedSecondaryColor}
                             strokeWidth={5.5}
-                            strokeOpacity={0.26}
+                            strokeOpacity={isGlass ? 0.26 : 0.16}
                             strokeLinecap="round"
                             strokeLinejoin="round"
                           />
                           <Path
                             d={secondaryPath}
                             fill="none"
-                            stroke={secondaryColor}
-                            strokeWidth={2.2}
+                            stroke={resolvedSecondaryColor}
+                            strokeWidth={2.4}
                             strokeLinecap="round"
                             strokeLinejoin="round"
                           />
                         </>
                       ) : null}
 
-                      {/* Garis 1: Total (Ice Canvas terang + glow halus) */}
+                      {/* Garis 1: Total */}
                       {primaryPath ? (
                         <>
                           <Path
                             d={primaryPath}
                             fill="none"
-                            stroke={theme.colors.primarySoft}
+                            stroke={
+                              isGlass
+                                ? theme.colors.primarySoft
+                                : theme.colors.accent
+                            }
                             strokeWidth={6}
-                            strokeOpacity={0.22}
+                            strokeOpacity={isGlass ? 0.22 : 0.16}
                             strokeLinecap="round"
                             strokeLinejoin="round"
                           />
                           <Path
                             d={primaryPath}
                             fill="none"
-                            stroke={primaryColor}
-                            strokeWidth={2.4}
+                            stroke={resolvedPrimaryColor}
+                            strokeWidth={2.6}
                             strokeLinecap="round"
                             strokeLinejoin="round"
                           />
@@ -580,7 +627,7 @@ export function TrendLineChart({
                   </Animated.View>
                 </Animated.View>
 
-                {/* Lapisan 3: Pilar kaca vertikal & titik aktif bercahaya muncul lembut */}
+                {/* Lapisan 3: Pilar sorot vertikal & titik aktif muncul lembut */}
                 <Animated.View
                   pointerEvents="none"
                   style={[
@@ -599,18 +646,26 @@ export function TrendLineChart({
                       >
                         <Stop
                           offset="0%"
-                          stopColor={theme.colors.white}
-                          stopOpacity="0.28"
+                          stopColor={
+                            isGlass
+                              ? theme.colors.white
+                              : theme.colors.primarySoft
+                          }
+                          stopOpacity={isGlass ? '0.28' : '0.92'}
                         />
                         <Stop
                           offset="55%"
                           stopColor={theme.colors.primarySoft}
-                          stopOpacity="0.14"
+                          stopOpacity={isGlass ? '0.14' : '0.45'}
                         />
                         <Stop
                           offset="100%"
-                          stopColor={theme.colors.white}
-                          stopOpacity="0.04"
+                          stopColor={
+                            isGlass
+                              ? theme.colors.white
+                              : theme.colors.primarySoft
+                          }
+                          stopOpacity={isGlass ? '0.04' : '0.08'}
                         />
                       </LinearGradient>
                     </Defs>
@@ -628,10 +683,10 @@ export function TrendLineChart({
                       <Circle
                         cx={activeSecondaryCoord.x}
                         cy={activeSecondaryCoord.y}
-                        r={4}
-                        fill={secondaryColor}
+                        r={4.2}
+                        fill={resolvedSecondaryColor}
                         stroke={theme.colors.white}
-                        strokeWidth={1.8}
+                        strokeWidth={2}
                       />
                     ) : null}
 
@@ -640,15 +695,21 @@ export function TrendLineChart({
                         <Circle
                           cx={activePrimaryCoord.x}
                           cy={activePrimaryCoord.y}
-                          r={8}
-                          fill={theme.colors.white}
-                          fillOpacity={0.22}
+                          r={8.5}
+                          fill={
+                            isGlass ? theme.colors.white : resolvedPrimaryColor
+                          }
+                          fillOpacity={isGlass ? 0.22 : 0.16}
                         />
                         <Circle
                           cx={activePrimaryCoord.x}
                           cy={activePrimaryCoord.y}
-                          r={4.2}
-                          fill={theme.colors.white}
+                          r={4.5}
+                          fill={
+                            isGlass ? theme.colors.white : resolvedPrimaryColor
+                          }
+                          stroke={theme.colors.white}
+                          strokeWidth={isGlass ? 0 : 2}
                         />
                       </>
                     ) : null}
@@ -697,19 +758,29 @@ export function TrendLineChart({
                           key={p.key}
                           style={[
                             styles.fallbackCol,
-                            isSel ? styles.fallbackColActive : null,
+                            isSel
+                              ? isGlass
+                                ? styles.fallbackColActiveGlass
+                                : styles.fallbackColActive
+                              : null,
                           ]}
                         >
                           <View
                             style={[
                               styles.fallbackBar,
-                              { height: h1, backgroundColor: primaryColor },
+                              {
+                                height: h1,
+                                backgroundColor: resolvedPrimaryColor,
+                              },
                             ]}
                           />
                           <View
                             style={[
                               styles.fallbackBar,
-                              { height: h2, backgroundColor: secondaryColor },
+                              {
+                                height: h2,
+                                backgroundColor: resolvedSecondaryColor,
+                              },
                             ]}
                           />
                         </View>
@@ -757,13 +828,22 @@ export function TrendLineChart({
                   <View
                     style={[
                       styles.xLabelPill,
-                      isSel ? styles.xLabelPillActive : null,
+                      isSel
+                        ? isGlass
+                          ? styles.xLabelPillActiveGlass
+                          : styles.xLabelPillActive
+                        : null,
                     ]}
                   >
                     <Text
                       style={[
                         styles.xLabelText,
-                        isSel ? styles.xLabelTextActive : null,
+                        isGlass ? styles.xLabelTextGlass : null,
+                        isSel
+                          ? isGlass
+                            ? styles.xLabelTextActiveGlass
+                            : styles.xLabelTextActive
+                          : null,
                       ]}
                       numberOfLines={1}
                     >
@@ -781,18 +861,29 @@ export function TrendLineChart({
       <View style={styles.legendRow}>
         <View style={styles.legendItem}>
           <View
-            style={[styles.legendLineSwatch, { backgroundColor: primaryColor }]}
+            style={[
+              styles.legendLineSwatch,
+              { backgroundColor: resolvedPrimaryColor },
+            ]}
           />
-          <Text style={styles.legendLabel}>{primaryLabel}</Text>
+          <Text
+            style={[styles.legendLabel, isGlass ? styles.legendLabelGlass : null]}
+          >
+            {primaryLabel}
+          </Text>
         </View>
         <View style={styles.legendItem}>
           <View
             style={[
               styles.legendLineSwatch,
-              { backgroundColor: secondaryColor },
+              { backgroundColor: resolvedSecondaryColor },
             ]}
           />
-          <Text style={styles.legendLabel}>{secondaryLabel}</Text>
+          <Text
+            style={[styles.legendLabel, isGlass ? styles.legendLabelGlass : null]}
+          >
+            {secondaryLabel}
+          </Text>
         </View>
       </View>
     </View>
@@ -811,8 +902,11 @@ const styles = StyleSheet.create({
   emptyText: {
     fontFamily: theme.fonts.sansRegular,
     fontSize: 13,
-    color: theme.colors.glass.textSecondary,
+    color: theme.colors.slateText,
     textAlign: 'center',
+  },
+  emptyTextGlass: {
+    color: theme.colors.glass.textSecondary,
   },
   chartBody: {
     flexDirection: 'row',
@@ -828,8 +922,11 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.sansMedium,
     fontSize: 10,
     lineHeight: 12,
-    color: theme.colors.glass.textMuted,
+    color: theme.colors.slateText,
     fontVariant: ['tabular-nums'],
+  },
+  yTickGlass: {
+    color: theme.colors.glass.textMuted,
   },
   plotColumn: {
     flex: 1,
@@ -851,27 +948,39 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.spacing.md,
     paddingVertical: 5,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.ctaSurface,
+    backgroundColor: theme.colors.primary,
     ...theme.shadows.soft,
+  },
+  floatingPillGlass: {
+    backgroundColor: theme.colors.glass.ctaSurface,
   },
   floatingPillPrimary: {
     fontFamily: theme.fonts.sansExtraBold,
     fontSize: 12,
     lineHeight: 16,
-    color: theme.colors.glass.ctaText,
+    color: theme.colors.white,
     fontVariant: ['tabular-nums'],
+  },
+  floatingPillPrimaryGlass: {
+    color: theme.colors.glass.ctaText,
   },
   floatingPillSep: {
     fontFamily: theme.fonts.sansBold,
     fontSize: 12,
+    color: theme.colors.onInkSecondary,
+  },
+  floatingPillSepGlass: {
     color: theme.colors.muted,
   },
   floatingPillSecondary: {
     fontFamily: theme.fonts.sansSemiBold,
     fontSize: 11,
     lineHeight: 16,
-    color: theme.colors.slateText,
+    color: theme.colors.primarySoft,
     fontVariant: ['tabular-nums'],
+  },
+  floatingPillSecondaryGlass: {
+    color: theme.colors.slateText,
   },
   svgFrame: {
     width: '100%',
@@ -908,6 +1017,9 @@ const styles = StyleSheet.create({
     borderRadius: theme.radii.sm,
   },
   fallbackColActive: {
+    backgroundColor: theme.colors.primarySoft,
+  },
+  fallbackColActiveGlass: {
     backgroundColor: theme.colors.glass.surfaceElevated,
   },
   fallbackBar: {
@@ -936,6 +1048,10 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   xLabelPillActive: {
+    backgroundColor: theme.colors.primarySoft,
+    borderColor: theme.colors.statusBorder.info,
+  },
+  xLabelPillActiveGlass: {
     backgroundColor: theme.colors.glass.surfaceElevated,
     borderColor: theme.colors.glass.borderHighlight,
   },
@@ -943,10 +1059,17 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.sansMedium,
     fontSize: 10,
     lineHeight: 13,
-    color: theme.colors.glass.textMuted,
+    color: theme.colors.slateText,
     fontVariant: ['tabular-nums'],
   },
+  xLabelTextGlass: {
+    color: theme.colors.glass.textMuted,
+  },
   xLabelTextActive: {
+    fontFamily: theme.fonts.sansBold,
+    color: theme.colors.primary,
+  },
+  xLabelTextActiveGlass: {
     fontFamily: theme.fonts.sansBold,
     color: theme.colors.glass.textPrimary,
   },
@@ -971,6 +1094,9 @@ const styles = StyleSheet.create({
   legendLabel: {
     fontFamily: theme.fonts.sansMedium,
     fontSize: 12,
+    color: theme.colors.slateText,
+  },
+  legendLabelGlass: {
     color: theme.colors.glass.textSecondary,
   },
 });

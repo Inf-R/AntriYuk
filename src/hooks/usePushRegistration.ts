@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
 import {
@@ -15,15 +16,17 @@ export {
   unregisterCurrentPushToken,
 };
 
-// Tampilkan banner & suara saat notifikasi masuk ketika aplikasi sedang terbuka
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+// Tampilkan banner & suara saat notifikasi masuk ketika aplikasi sedang terbuka (native saja)
+if (Platform.OS !== 'web') {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }),
+  });
+}
 
 export interface UsePushRegistrationResult {
   showBenefitPrompt: boolean;
@@ -58,9 +61,9 @@ export function usePushRegistration(): UsePushRegistrationResult {
     });
   }, []);
 
-  // 2. Periksa izin notifikasi setelah login sebagai pelanggan
+  // 2. Periksa izin notifikasi setelah login sebagai pelanggan (khusus native)
   useEffect(() => {
-    if (!userId || !isCustomer) {
+    if (Platform.OS === 'web' || !userId || !isCustomer) {
       setShowBenefitPrompt(false);
       promptedUserIdRef.current = null;
       registeredUserIdRef.current = null;
@@ -104,31 +107,45 @@ export function usePushRegistration(): UsePushRegistrationResult {
     };
   }, [userId, isCustomer]);
 
-  // 3. Mengetuk notifikasi membuka tab Tiket (/(pelanggan)/tiket)
+  // 3. Mengetuk notifikasi membuka tab Tiket (/(pelanggan)/tiket) — khusus native
   useEffect(() => {
-    if (!userId || !isCustomer) {
+    if (Platform.OS === 'web' || !userId || !isCustomer) {
       return;
     }
 
-    // Cek apabila aplikasi dibuka dari kondisi tertutup lewat ketukan notifikasi
-    const lastResponse = Notifications.getLastNotificationResponse();
-    if (lastResponse) {
-      Notifications.clearLastNotificationResponse();
-      router.navigate('/(pelanggan)/tiket');
+    try {
+      // Cek apabila aplikasi dibuka dari kondisi tertutup lewat ketukan notifikasi
+      const lastResponse = Notifications.getLastNotificationResponse();
+      if (lastResponse) {
+        Notifications.clearLastNotificationResponse();
+        router.navigate('/(pelanggan)/tiket');
+      }
+    } catch {
+      // Abaikan bila platform tidak menyediakan getLastNotificationResponse
     }
 
-    const sub = Notifications.addNotificationResponseReceivedListener(() => {
-      Notifications.clearLastNotificationResponse();
-      router.navigate('/(pelanggan)/tiket');
-    });
+    let sub: Notifications.EventSubscription | null = null;
+    try {
+      sub = Notifications.addNotificationResponseReceivedListener(() => {
+        try {
+          Notifications.clearLastNotificationResponse();
+        } catch {
+          // Abaikan error pembersihan respons terakhir
+        }
+        router.navigate('/(pelanggan)/tiket');
+      });
+    } catch {
+      // Abaikan bila listener notifikasi tidak tersedia di lingkungan saat ini
+    }
 
     return () => {
-      sub.remove();
+      sub?.remove();
     };
   }, [userId, isCustomer, router]);
 
   const requestPermissionAndRegister = useCallback(async () => {
-    if (isRegistering) {
+    if (Platform.OS === 'web' || isRegistering) {
+      setShowBenefitPrompt(false);
       return;
     }
     setIsRegistering(true);

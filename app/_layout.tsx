@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
+import {
+  Stack,
+  useRootNavigationState,
+  useRouter,
+  useSegments,
+} from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import {
-  InstrumentSerif_400Regular,
-  InstrumentSerif_400Regular_Italic,
-} from '@expo-google-fonts/instrument-serif';
+import { InstrumentSerif_400Regular_Italic } from '@expo-google-fonts/instrument-serif';
 import {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_500Medium,
@@ -42,9 +44,11 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
   } = usePushRegistration();
   const segments = useSegments();
   const router = useRouter();
+  const rootNavigationState = useRootNavigationState();
+  const isNavigationReady = Boolean(rootNavigationState?.key);
 
   useEffect(() => {
-    if (isLoading || isResettingPassword) {
+    if (!isNavigationReady || isLoading || isResettingPassword) {
       return;
     }
 
@@ -121,22 +125,22 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
     isResettingPassword,
     pendingBusinessId,
     setPendingBusinessId,
+    isNavigationReady,
     segments,
     router,
   ]);
 
-  if (isLoading || (session !== null && profile === null)) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text style={styles.loadingText}>Memuat sesi dan peran akun...</Text>
-      </View>
-    );
-  }
+  const showGateLoader = isLoading || (session !== null && profile === null);
 
   return (
-    <>
+    <View style={styles.guardRoot}>
       {children}
+      {showGateLoader ? (
+        <View style={styles.loadingOverlay} accessibilityLabel="Memuat sesi">
+          <ActivityIndicator size="large" color={theme.colors.primary} />
+          <Text style={styles.loadingText}>Memuat sesi dan peran akun...</Text>
+        </View>
+      ) : null}
       <PushPermissionModal
         visible={showBenefitPrompt}
         isLoading={isRegistering}
@@ -145,13 +149,12 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
         }}
         onDismiss={dismissBenefitPrompt}
       />
-    </>
+    </View>
   );
 }
 
 export default function RootLayout() {
   useFonts({
-    InstrumentSerif_400Regular,
     InstrumentSerif_400Regular_Italic,
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,
@@ -159,6 +162,22 @@ export default function RootLayout() {
     PlusJakartaSans_700Bold,
     PlusJakartaSans_800ExtraBold,
   });
+
+  // Pastikan default font Plus Jakarta Sans & font smoothing (antialiased) aktif pada Web dev/prod
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') {
+      return;
+    }
+    const styleId = 'antriyuk-web-typography';
+    if (document.getElementById(styleId)) {
+      return;
+    }
+    const styleEl = document.createElement('style');
+    styleEl.id = styleId;
+    styleEl.textContent =
+      "html, body, #root { font-family: 'PlusJakartaSans_400Regular', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; } input, textarea, button, select { font-family: inherit; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }";
+    document.head.appendChild(styleEl);
+  }, []);
 
   const [queryClient] = useState(
     () =>
@@ -190,7 +209,7 @@ export default function RootLayout() {
                 headerStyle: { backgroundColor: theme.colors.surface },
                 headerTintColor: theme.colors.textPrimary,
                 headerTitleStyle: {
-                  fontWeight: '600',
+                  fontFamily: theme.fonts.sansSemiBold,
                   fontSize: 18,
                 },
                 contentStyle: { backgroundColor: theme.colors.background },
@@ -214,8 +233,16 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
-  loadingContainer: {
+  guardRoot: {
     flex: 1,
+  },
+  loadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 50,
     backgroundColor: theme.colors.background,
     justifyContent: 'center',
     alignItems: 'center',

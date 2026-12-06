@@ -17,7 +17,8 @@
  */
 import React, { ReactNode } from 'react';
 import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
-import { colors, radii, shadows, spacing, typography } from '@/lib/theme';
+import { colors, fonts, radii, shadows, spacing } from '@/lib/theme';
+import { CobaltGradientFill } from './CobaltChrome';
 import { Icon } from './Icon';
 import { PillStatus, StatusPill } from './StatusPill';
 
@@ -72,13 +73,15 @@ export function TicketCard({
         <StatusPill status={status} label={statusLabel} />
       </View>
 
-      {/* Kepala kartu nomor (#063C92) */}
+      {/* Kepala kartu nomor gradasi Cobalt */}
       <View
         style={styles.numberBanner}
         accessible
         accessibilityRole="header"
         accessibilityLabel={`Nomor Anda ${ticketNumber}`}
       >
+        <CobaltGradientFill />
+        <View pointerEvents="none" style={styles.bannerGlowOrb} />
         <Text style={styles.numberCaption}>Nomor Anda</Text>
         <Text style={styles.numberValue} adjustsFontSizeToFit numberOfLines={1}>
           {ticketNumber}
@@ -179,8 +182,10 @@ export function TicketCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.white,
-    borderRadius: radii.card,
+    borderRadius: 24,
     padding: spacing.screen,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
     ...shadows.soft,
   },
   businessHeader: {
@@ -192,39 +197,60 @@ const styles = StyleSheet.create({
   businessIconWrap: {
     width: 44,
     height: 44,
-    borderRadius: radii.button,
+    borderRadius: radii.pill,
     backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   businessTextWrap: {
     flex: 1,
-    gap: 2,
+    gap: 1,
   },
   businessLabel: {
-    ...typography.caption,
+    fontFamily: fonts.sansMedium,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.slateText,
   },
   businessName: {
-    ...typography.subtitle,
-    fontSize: 17,
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 16,
+    lineHeight: 22,
+    color: colors.ink,
   },
   numberBanner: {
+    position: 'relative',
+    overflow: 'hidden',
     backgroundColor: colors.primary,
-    borderRadius: radii.tile,
+    borderRadius: 20,
     paddingVertical: spacing.xl,
     paddingHorizontal: spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  bannerGlowOrb: {
+    position: 'absolute',
+    top: -36,
+    right: -24,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: colors.onPrimaryTranslucent,
+  },
   numberCaption: {
-    ...typography.label,
-    color: colors.white,
-    opacity: 0.9,
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.onInkSecondary,
     marginBottom: spacing.xs,
   },
   numberValue: {
-    ...typography.displayHero,
+    fontFamily: fonts.sansExtraBold,
+    fontSize: 54,
+    lineHeight: 56,
+    letterSpacing: -1,
     color: colors.white,
+    fontVariant: ['tabular-nums'],
   },
   perforationRow: {
     height: NOTCH_SIZE + spacing.md,
@@ -277,19 +303,23 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   metricLabel: {
-    ...typography.caption,
+    fontFamily: fonts.sansMedium,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: colors.slateText,
     textAlign: 'center',
   },
   metricValue: {
-    ...typography.subtitle,
+    fontFamily: fonts.sansExtraBold,
     fontSize: 19,
-    fontWeight: '700',
+    lineHeight: 24,
     color: colors.ink,
     fontVariant: ['tabular-nums'],
     textAlign: 'center',
   },
   metricUnit: {
-    ...typography.captionStrong,
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 12,
     color: colors.slateText,
   },
   metricDivider: {
@@ -300,7 +330,7 @@ const styles = StyleSheet.create({
   metaBox: {
     marginTop: spacing.md,
     backgroundColor: colors.canvas,
-    borderRadius: radii.button,
+    borderRadius: 16,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
     flexDirection: 'row',
@@ -319,11 +349,17 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   metaCaption: {
-    ...typography.caption,
+    fontFamily: fonts.sansRegular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.slateText,
   },
   metaValue: {
-    ...typography.bodyBold,
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 14,
+    lineHeight: 21,
     color: colors.ink,
+    fontVariant: ['tabular-nums'],
   },
   deferBadge: {
     backgroundColor: colors.primarySoft,
@@ -332,8 +368,11 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
   },
   deferBadgeText: {
-    ...typography.captionStrong,
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 12,
+    lineHeight: 16,
     color: colors.primary,
+    fontVariant: ['tabular-nums'],
   },
   childrenSlot: {
     marginTop: spacing.lg,

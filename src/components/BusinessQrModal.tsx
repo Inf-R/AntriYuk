@@ -15,11 +15,11 @@ import type { BusinessCategory } from '@/types/database';
 import {
   AnimatedSheetContent,
   CategoryIcon,
+  CobaltGradientButton,
   Icon,
   PressableScale,
   QrCodeView,
   useReducedMotion,
-  useReduceTransparency,
 } from '@/components/ui';
 
 export interface BusinessQrModalProps {
@@ -41,7 +41,6 @@ export function BusinessQrModal({
 }: BusinessQrModalProps) {
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
-  const reduceTransparency = useReduceTransparency();
   const [shareError, setShareError] = useState<string | null>(null);
   const deepLinkUrl = Linking.createURL(`usaha/${businessId}`, {
     scheme: 'antriyuk',
@@ -76,8 +75,7 @@ export function BusinessQrModal({
         <AnimatedSheetContent
           visible={visible}
           style={[
-            styles.glassSheet,
-            reduceTransparency ? styles.glassSheetSolid : null,
+            styles.sheet,
             { paddingBottom: Math.max(insets.bottom, theme.spacing.lg) },
           ]}
         >
@@ -92,12 +90,12 @@ export function BusinessQrModal({
                 <CategoryIcon
                   category={category}
                   size={22}
-                  color={theme.colors.glass.textPrimary}
+                  color={theme.colors.primary}
                 />
               </View>
               <View style={styles.headerTexts}>
                 <Text style={styles.eyebrow}>QR Code Loket Antrean</Text>
-                <Text style={styles.titleSerif} numberOfLines={2}>
+                <Text style={styles.title} numberOfLines={2}>
                   {businessName}
                 </Text>
                 {address ? (
@@ -114,15 +112,11 @@ export function BusinessQrModal({
                 accessibilityLabel="Tutup jendela QR Code"
                 style={styles.closeBtn}
               >
-                <Icon
-                  name="close"
-                  size={20}
-                  color={theme.colors.glass.textPrimary}
-                />
+                <Icon name="close" size={20} color={theme.colors.ink} />
               </PressableScale>
             </View>
 
-            {/* Bingkai putih solid khusus QR agar kamera ponsel mudah memindai */}
+            {/* Area QR dengan latar Ice Canvas + bingkai putih solid agar mudah dipindai */}
             <View style={styles.qrSection}>
               <View style={styles.qrWhiteFrame}>
                 <QrCodeView
@@ -141,7 +135,7 @@ export function BusinessQrModal({
                 <Icon
                   name="link-outline"
                   size={16}
-                  color={theme.colors.glass.textSecondary}
+                  color={theme.colors.accent}
                 />
                 <Text style={styles.linkText} selectable>
                   {deepLinkUrl}
@@ -154,30 +148,21 @@ export function BusinessQrModal({
                 <Icon
                   name="alert-circle"
                   size={16}
-                  color={theme.colors.glass.statusDangerAccent}
+                  color={theme.colors.danger}
                 />
                 <Text style={styles.errorText}>{shareError}</Text>
               </View>
             ) : null}
 
             <View style={styles.actionsStack}>
-              <PressableScale
+              <CobaltGradientButton
+                label="Bagikan Tautan Antrean"
+                iconLeft="share-social-outline"
                 onPress={() => {
                   void handleShareLink();
                 }}
-                scaleTo={0.965}
-                pressedOpacity={0.92}
-                accessibilityRole="button"
                 accessibilityLabel="Bagikan tautan antrean usaha"
-                style={styles.sharePillBtn}
-              >
-                <Icon
-                  name="share-social-outline"
-                  size={18}
-                  color={theme.colors.glass.ctaText}
-                />
-                <Text style={styles.sharePillText}>Bagikan Tautan Antrean</Text>
-              </PressableScale>
+              />
 
               <PressableScale
                 onPress={onClose}
@@ -205,28 +190,21 @@ const styles = StyleSheet.create({
   dismissArea: {
     flex: 1,
   },
-  glassSheet: {
+  sheet: {
     maxHeight: '88%',
-    backgroundColor: theme.colors.glass.tabBarSurface,
+    backgroundColor: theme.colors.white,
     borderTopLeftRadius: theme.radii.sheet,
     borderTopRightRadius: theme.radii.sheet,
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: theme.colors.glass.borderHighlight,
     paddingHorizontal: theme.spacing.screen,
     paddingTop: theme.spacing.md,
     ...theme.shadows.raised,
   },
-  glassSheetSolid: {
-    backgroundColor: theme.colors.glass.surfaceSolid,
-  },
   sheetHandle: {
     alignSelf: 'center',
-    width: 38,
+    width: 40,
     height: 4,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.borderHighlight,
+    backgroundColor: theme.colors.border,
     marginBottom: theme.spacing.lg,
   },
   sheetScrollContent: {
@@ -239,12 +217,10 @@ const styles = StyleSheet.create({
     gap: theme.spacing.md,
   },
   categoryCircle: {
-    width: 46,
-    height: 46,
+    width: 48,
+    height: 48,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.statusCobaltBg,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.statusCobaltBorder,
+    backgroundColor: theme.colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -254,77 +230,77 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     fontFamily: theme.fonts.sansSemiBold,
-    fontSize: 11,
-    color: theme.colors.glass.textSecondary,
+    fontSize: 11.5,
+    color: theme.colors.accent,
   },
-  titleSerif: {
-    fontFamily: theme.fonts.serifItalic,
-    fontSize: 26,
-    lineHeight: 30,
-    color: theme.colors.glass.textPrimary,
+  title: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 18,
+    lineHeight: 24,
+    letterSpacing: -0.3,
+    color: theme.colors.ink,
   },
   address: {
     fontFamily: theme.fonts.sansRegular,
-    fontSize: 12,
-    color: theme.colors.glass.textMuted,
+    fontSize: 13,
+    lineHeight: 19.5,
+    color: theme.colors.slateText,
   },
   closeBtn: {
     width: 38,
     height: 38,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.surfaceElevated,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.border,
+    backgroundColor: theme.colors.canvas,
     alignItems: 'center',
     justifyContent: 'center',
   },
   qrSection: {
     alignItems: 'center',
     gap: theme.spacing.md,
-    backgroundColor: theme.colors.glass.surfaceMuted,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.border,
-    borderRadius: theme.radii.card,
+    backgroundColor: theme.colors.canvas,
+    borderRadius: 22,
     padding: theme.spacing.lg,
   },
   qrWhiteFrame: {
     backgroundColor: theme.colors.white,
     padding: theme.spacing.md,
-    borderRadius: theme.radii.tile,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSoft,
     ...theme.shadows.soft,
   },
   scanHint: {
     fontFamily: theme.fonts.sansRegular,
-    fontSize: 12,
-    lineHeight: 18,
-    color: theme.colors.glass.textSecondary,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: theme.colors.slateText,
     textAlign: 'center',
   },
   linkBox: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.xs + 2,
-    backgroundColor: theme.colors.glass.surface,
-    borderRadius: theme.radii.sm + 2,
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.white,
+    borderRadius: theme.radii.pill,
     borderWidth: 1,
-    borderColor: theme.colors.glass.border,
-    paddingHorizontal: theme.spacing.md,
+    borderColor: theme.colors.borderSoft,
+    paddingHorizontal: theme.spacing.md + 2,
     paddingVertical: theme.spacing.sm + 2,
   },
   linkText: {
     fontFamily: theme.fonts.sansSemiBold,
     fontSize: 12,
-    color: theme.colors.glass.textPrimary,
+    color: theme.colors.primary,
     flex: 1,
   },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
-    backgroundColor: theme.colors.glass.statusDangerBg,
+    backgroundColor: theme.colors.status.cancelled.background,
     borderWidth: 1,
-    borderColor: theme.colors.glass.statusDangerBorder,
+    borderColor: theme.colors.dangerBorderSoft,
     borderRadius: theme.radii.input,
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.sm + 2,
@@ -333,25 +309,10 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: theme.fonts.sansMedium,
     fontSize: 13,
-    color: theme.colors.glass.statusDangerText,
+    color: theme.colors.statusInk.cancelled,
   },
   actionsStack: {
     gap: theme.spacing.xs,
-  },
-  sharePillBtn: {
-    minHeight: 54,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.ctaSurface,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: theme.spacing.sm,
-    paddingHorizontal: theme.spacing.xl,
-  },
-  sharePillText: {
-    fontFamily: theme.fonts.sansBold,
-    fontSize: 15,
-    color: theme.colors.glass.ctaText,
   },
   cancelBtn: {
     minHeight: theme.sizes.touchMin,
@@ -362,9 +323,6 @@ const styles = StyleSheet.create({
   cancelText: {
     fontFamily: theme.fonts.sansSemiBold,
     fontSize: 14,
-    color: theme.colors.glass.textSecondary,
-  },
-  pressedOpacity: {
-    opacity: 0.82,
+    color: theme.colors.slateText,
   },
 });

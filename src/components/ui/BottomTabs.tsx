@@ -1,23 +1,39 @@
 /**
- * BottomTabs — bilah navigasi bawah kustom untuk Expo Router Tabs.
- * Bar putih bersudut atas membulat dengan bayangan lembut:
- * - Menu aktif: ikon di dalam pil primarySoft + garis aksen atas + label #063C92 (primary).
- * - Menu nonaktif: ikon muted + label slateText.
- * - Rute di dalam hiddenRoutes (mis. 'onboarding' atau 'usaha/[id]') tidak ditampilkan
- *   di deretan menu, dan bila rute aktif ada di hideBarOnRoutes maka seluruh bar disembunyikan.
- *
- * Contoh:
- *   <Tabs tabBar={(props) => (
- *     <BottomTabs {...props} items={CUSTOMER_TABS} hideBarOnRoutes={['usaha/[id]']} />
- *   )} />
+ * BottomTabs — bilah navigasi bawah terpadu AntriYuk untuk Pelanggan & Pemilik Usaha.
+ * Selaras dengan tema terang Curved Cobalt Hero + Kanvas Putih Bersih:
+ * - Bar putih murni bersudut atas membulat dengan bayangan halus
+ * - Kapsul aktif Cobalt Mist (#E4ECFB) meluncur mulus di balik ikon aktif (useNativeDriver)
+ * - Ikon & label aktif Deep Cobalt (#063C92, Plus Jakarta Sans Bold)
+ * - Ikon nonaktif Muted Steel (#8D99AE) & label Cool Slate (#5F6B80)
+ * - Umpan balik tekan taktil (PressableScale) & mendukung useReducedMotion
  */
-import React, { ComponentProps } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { ComponentProps, useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  Easing,
+  LayoutChangeEvent,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { Tabs } from 'expo-router';
-import { colors, radii, shadows, sizes, spacing, typography } from '@/lib/theme';
+import {
+  colors,
+  fonts,
+  radii,
+  shadows,
+  sizes,
+  spacing,
+} from '@/lib/theme';
+import { PressableScale } from './GlassMotion';
 import { Icon, IconName } from './Icon';
+import { useReducedMotion } from './useReducedMotion';
 
 type ExpoTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
+
+export const LIGHT_TAB_BAR_HEIGHT = 70;
+const EXP_OUT = Easing.bezier(0.16, 1, 0.3, 1);
+const PILL_WIDTH = 52;
 
 export interface BottomTabItemConfig {
   /** Nama file rute di dalam grup, mis. 'index', 'tiket', 'riwayat', 'profil'. */
@@ -42,132 +58,202 @@ export function BottomTabs({
   items,
   hideBarOnRoutes = [],
 }: BottomTabsProps) {
+  const reduceMotion = useReducedMotion();
+  const [innerWidth, setInnerWidth] = useState(0);
+  const indicatorX = useRef(new Animated.Value(0)).current;
+  const hasPositionedRef = useRef(false);
+
+  const visibleItems = items.filter((item) =>
+    state.routes.some((r) => r.name === item.routeName)
+  );
+
   const activeRoute = state.routes[state.index];
-  if (activeRoute && hideBarOnRoutes.includes(activeRoute.name)) {
+  const isHidden = Boolean(
+    activeRoute && hideBarOnRoutes.includes(activeRoute.name)
+  );
+
+  const activeVisibleIndex = Math.max(
+    0,
+    visibleItems.findIndex((item) => item.routeName === activeRoute?.name)
+  );
+
+  const tabCount = Math.max(1, visibleItems.length);
+  const slotWidth = innerWidth > 0 ? innerWidth / tabCount : 0;
+  const targetX =
+    slotWidth > 0
+      ? activeVisibleIndex * slotWidth + (slotWidth - PILL_WIDTH) / 2
+      : 0;
+
+  useEffect(() => {
+    if (isHidden || slotWidth <= 0) {
+      return;
+    }
+    if (!hasPositionedRef.current || reduceMotion) {
+      hasPositionedRef.current = true;
+      indicatorX.setValue(targetX);
+      return;
+    }
+    indicatorX.stopAnimation();
+    Animated.timing(indicatorX, {
+      toValue: targetX,
+      duration: 240,
+      easing: EXP_OUT,
+      useNativeDriver: true,
+    }).start();
+  }, [indicatorX, isHidden, reduceMotion, slotWidth, targetX]);
+
+  if (isHidden) {
     return null;
   }
+
+  const handleRowLayout = (e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    if (w > 0 && Math.abs(w - innerWidth) > 0.5) {
+      setInnerWidth(w);
+    }
+  };
 
   return (
     <View
       style={[
         styles.bar,
         {
-          paddingBottom: Math.max(insets.bottom, spacing.sm),
+          paddingBottom: Math.max(insets.bottom, spacing.sm + 2),
         },
       ]}
       accessibilityRole="tablist"
     >
-      {items.map((item) => {
-        const routeIndex = state.routes.findIndex((r) => r.name === item.routeName);
-        if (routeIndex === -1) {
-          return null;
-        }
-        const route = state.routes[routeIndex];
-        if (!route) {
-          return null;
-        }
-        const isFocused = state.index === routeIndex;
-
-        const handlePress = () => {
-          const event = emitter.emit({
-            type: 'tabPress',
-            target: route.key,
-            canPreventDefault: true,
-          });
-
-          if (!isFocused && !event.defaultPrevented) {
-            navigateToTab(route.key);
-          }
-        };
-
-        return (
-          <Pressable
-            key={item.routeName}
-            onPress={handlePress}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: isFocused }}
-            accessibilityLabel={item.accessibilityLabel ?? item.label}
-            style={({ pressed }) => [
-              styles.tabItem,
-              pressed ? styles.tabItemPressed : null,
+      <View style={styles.tabsRow} onLayout={handleRowLayout}>
+        {slotWidth > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.slidingPill,
+              {
+                transform: [{ translateX: indicatorX }],
+              },
             ]}
-          >
-            <View style={[styles.topIndicator, isFocused ? styles.topIndicatorActive : null]} />
-            <View style={[styles.iconPill, isFocused ? styles.iconPillActive : null]}>
-              <Icon
-                name={isFocused ? item.activeIcon : item.inactiveIcon}
-                size={20}
-                color={isFocused ? colors.primary : colors.muted}
-              />
-            </View>
-            <Text
-              numberOfLines={1}
-              style={[styles.label, isFocused ? styles.labelActive : styles.labelInactive]}
+          />
+        ) : null}
+
+        {visibleItems.map((item) => {
+          const routeIndex = state.routes.findIndex(
+            (r) => r.name === item.routeName
+          );
+          const route = state.routes[routeIndex];
+          if (!route) {
+            return null;
+          }
+          const isFocused = state.index === routeIndex;
+
+          const handlePress = () => {
+            const event = emitter.emit({
+              type: 'tabPress',
+              target: route.key,
+              canPreventDefault: true,
+            });
+
+            if (!isFocused && !event.defaultPrevented) {
+              navigateToTab(route.key);
+            }
+          };
+
+          return (
+            <PressableScale
+              key={item.routeName}
+              onPress={handlePress}
+              scaleTo={0.93}
+              pressedOpacity={0.85}
+              containerStyle={styles.tabSlot}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isFocused }}
+              accessibilityLabel={item.accessibilityLabel ?? item.label}
+              style={styles.tabItem}
             >
-              {item.label}
-            </Text>
-          </Pressable>
-        );
-      })}
+              <View
+                style={[
+                  styles.iconWrap,
+                  isFocused && slotWidth <= 0 ? styles.iconWrapFallbackActive : null,
+                ]}
+              >
+                <Icon
+                  name={isFocused ? item.activeIcon : item.inactiveIcon}
+                  size={21}
+                  color={isFocused ? colors.primary : colors.muted}
+                />
+              </View>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.label,
+                  isFocused ? styles.labelActive : styles.labelInactive,
+                ]}
+              >
+                {item.label}
+              </Text>
+            </PressableScale>
+          );
+        })}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   bar: {
-    flexDirection: 'row',
     backgroundColor: colors.white,
-    borderTopLeftRadius: radii.card,
-    borderTopRightRadius: radii.card,
-    paddingTop: spacing.xs,
-    paddingHorizontal: spacing.sm,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: spacing.sm,
+    paddingHorizontal: spacing.md,
     borderTopWidth: 1,
     borderTopColor: colors.borderSoft,
-    ...shadows.soft,
+    ...shadows.raised,
+  },
+  tabsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    position: 'relative',
+  },
+  slidingPill: {
+    position: 'absolute',
+    top: 3,
+    left: 0,
+    width: PILL_WIDTH,
+    height: 32,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primarySoft,
+  },
+  tabSlot: {
+    flex: 1,
   },
   tabItem: {
-    flex: 1,
-    minHeight: sizes.touchMin + 8,
+    minHeight: sizes.touchMin + 6,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: spacing.xs,
-    gap: 2,
+    paddingVertical: 3,
+    gap: 3,
   },
-  tabItemPressed: {
-    opacity: 0.75,
-  },
-  topIndicator: {
-    width: 24,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: 'transparent',
-    marginBottom: 2,
-  },
-  topIndicatorActive: {
-    backgroundColor: colors.accent,
-  },
-  iconPill: {
-    minWidth: 48,
-    height: 30,
+  iconWrap: {
+    width: PILL_WIDTH,
+    height: 32,
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.md,
   },
-  iconPillActive: {
+  iconWrapFallbackActive: {
     backgroundColor: colors.primarySoft,
   },
   label: {
-    ...typography.captionStrong,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 11.5,
+    lineHeight: 15,
   },
   labelActive: {
+    fontFamily: fonts.sansSemiBold,
     color: colors.primary,
-    fontWeight: '700',
   },
   labelInactive: {
+    fontFamily: fonts.sansMedium,
     color: colors.slateText,
-    fontWeight: '500',
   },
 });

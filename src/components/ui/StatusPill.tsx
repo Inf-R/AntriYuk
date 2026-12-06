@@ -9,7 +9,7 @@
  */
 import React from 'react';
 import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
-import { colors, radii, spacing, typography } from '@/lib/theme';
+import { colors, fonts, radii, spacing } from '@/lib/theme';
 import { Icon, IconName } from './Icon';
 
 export type PillStatus =
@@ -161,12 +161,13 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
   },
   label: {
-    ...typography.captionStrong,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  labelSm: {
+    fontFamily: fonts.sansSemiBold,
     fontSize: 12,
     lineHeight: 16,
+    fontVariant: ['tabular-nums'],
+  },
+  labelSm: {
+    fontSize: 11.5,
+    lineHeight: 15,
   },
 });

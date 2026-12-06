@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import * as SQLite from 'expo-sqlite';
 import type { TicketStatus } from '@/types/database';
 
@@ -49,6 +50,9 @@ async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
 export async function saveCachedActiveTicket(
   row: CachedActiveTicketRow
 ): Promise<void> {
+  if (Platform.OS === 'web') {
+    return;
+  }
   try {
     // Jangan pernah menyimpan tiket berstatus terminal sebagai tiket aktif
     if (row.ticket_status !== 'waiting' && row.ticket_status !== 'called') {
@@ -94,6 +98,9 @@ export async function saveCachedActiveTicket(
  * Jika status yang tersimpan sudah bukan 'waiting' atau 'called', otomatis dibersihkan.
  */
 export async function getCachedActiveTicket(): Promise<CachedActiveTicketRow | null> {
+  if (Platform.OS === 'web') {
+    return null;
+  }
   try {
     const db = await getDatabase();
     const row = await db.getFirstAsync<CachedActiveTicketRow>(
@@ -132,6 +139,9 @@ export async function getCachedActiveTicket(): Promise<CachedActiveTicketRow | n
  * (dipanggil saat tiket done/cancelled/no_show/expired, saat logout, dan saat hapus akun).
  */
 export async function clearCachedActiveTicket(): Promise<void> {
+  if (Platform.OS === 'web') {
+    return;
+  }
   try {
     const db = await getDatabase();
     await db.runAsync('DELETE FROM active_ticket;');

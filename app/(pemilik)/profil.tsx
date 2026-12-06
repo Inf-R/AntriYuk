@@ -35,8 +35,6 @@ export default function ProfilPemilikScreen() {
       modalDeleteDescription="Tindakan ini tidak dapat dibatalkan."
       onBack={handleBackFromOnboarding}
       backAccessibilityLabel="Kembali ke pendaftaran usaha"
-      variant="glass"
-      hasFloatingTabBar={Boolean(ownerBusinessId)}
     />
   );
 }

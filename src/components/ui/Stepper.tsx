@@ -16,7 +16,7 @@
  */
 import React from 'react';
 import { StyleProp, StyleSheet, Text, TextInput, View, ViewStyle } from 'react-native';
-import { colors, fonts, radii, sizes, spacing, typography } from '@/lib/theme';
+import { colors, fonts, radii, sizes, spacing } from '@/lib/theme';
 import { AnimatedPopIn, PressableScale } from './GlassMotion';
 import { Icon } from './Icon';
 
@@ -184,25 +184,31 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   label: {
-    ...typography.label,
-    color: colors.ink,
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.slateText,
+    marginLeft: 4,
   },
   helper: {
-    ...typography.caption,
+    fontFamily: fonts.sansRegular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.slateText,
   },
   controlBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: colors.canvas,
-    borderRadius: radii.input,
-    padding: spacing.xs + 2,
+    borderRadius: radii.pill,
+    padding: 6,
     gap: spacing.sm,
   },
   stepBtn: {
     width: sizes.touchMin,
     height: sizes.touchMin,
-    borderRadius: radii.button - 2,
+    borderRadius: radii.pill,
     backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
@@ -232,9 +238,9 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   valueInput: {
-    ...typography.subtitle,
+    fontFamily: fonts.sansExtraBold,
     fontSize: 22,
-    fontWeight: '700',
+    lineHeight: 28,
     color: colors.ink,
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
@@ -242,7 +248,9 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
   unit: {
-    ...typography.label,
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 13,
+    lineHeight: 18,
     color: colors.slateText,
   },
   labelGlass: {

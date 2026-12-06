@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { StatusBar } from 'expo-status-bar';
+import { StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { getFriendlyErrorMessage } from '@/lib/errors';
@@ -8,15 +7,17 @@ import { forgotPasswordEmailSchema, resetPasswordSchema } from '@/lib/validation
 import { useOnline } from '@/hooks/useOnline';
 import { useSession } from '@/hooks/useSession';
 import { OfflineBanner } from '@/components/OfflineBanner';
+import {
+  AuthGradientButton,
+  AuthHeroLayout,
+  AuthPillInput,
+} from '@/components/auth/AuthChrome';
 import { theme } from '@/lib/theme';
 import {
   Banner,
-  Button,
-  Card,
-  Input,
+  Icon,
   OtpInput,
-  Screen,
-  ScreenHeader,
+  PressableScale,
   StepIndicator,
 } from '@/components/ui';
 
@@ -55,7 +56,9 @@ export default function LupaPasswordScreen() {
     const parsed = forgotPasswordEmailSchema.safeParse({ email });
     if (!parsed.success) {
       const firstIssue = parsed.error.issues[0];
-      setErrorMessage(firstIssue?.message ?? 'Masukkan alamat email yang valid.');
+      setErrorMessage(
+        firstIssue?.message ?? 'Masukkan alamat email yang valid.'
+      );
       return;
     }
 
@@ -65,7 +68,9 @@ export default function LupaPasswordScreen() {
        * Mengirim email kode OTP pemulihan kata sandi.
        * [VERIFIKASI: pemanggilan supabase.auth.resetPasswordForEmail perlu diverifikasi di dokumentasi resmi Supabase Auth]
        */
-      const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email);
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        parsed.data.email
+      );
       if (error) {
         setErrorMessage(getFriendlyErrorMessage(error));
         return;
@@ -94,7 +99,9 @@ export default function LupaPasswordScreen() {
 
     if (!parsed.success) {
       const firstIssue = parsed.error.issues[0];
-      setErrorMessage(firstIssue?.message ?? 'Periksa kembali kode dan kata sandi baru Anda.');
+      setErrorMessage(
+        firstIssue?.message ?? 'Periksa kembali kode dan kata sandi baru Anda.'
+      );
       return;
     }
 
@@ -142,117 +149,132 @@ export default function LupaPasswordScreen() {
 
   const isActionDisabled = submitting || !isOnline;
   const isResendDisabled = cooldown > 0 || submitting || !isOnline;
-
-  // Indikator langkah murni turunan tampilan dari state yang sudah ada.
   const currentStep = step === 'request' ? 0 : code.length < 6 ? 1 : 2;
 
   return (
-    <Screen
-      edges={['top', 'left', 'right', 'bottom']}
-      header={
-        <ScreenHeader
-          title="Atur ulang kata sandi"
-          subtitle={
-            step === 'request'
-              ? 'Masukkan email akun Anda untuk menerima kode pemulihan 6 angka.'
-              : 'Masukkan kode dari email, lalu buat kata sandi baru.'
-          }
-          onBack={router.canGoBack() ? () => router.back() : undefined}
-        />
+    <AuthHeroLayout
+      variant="compact"
+      heroTitle="Atur Ulang Sandi"
+      heroSubtitle={
+        step === 'request'
+          ? 'Kami kirimkan kode pemulihan 6 angka ke email akun Anda.'
+          : 'Masukkan kode dari email, lalu buat kata sandi baru.'
       }
+      onBack={router.canGoBack() ? () => router.back() : undefined}
     >
       <Stack.Screen options={{ headerShown: false }} />
-      <StatusBar style="dark" />
       <OfflineBanner />
 
       <StepIndicator steps={STEPS} current={currentStep} style={styles.steps} />
 
-      {infoMessage ? <Banner tone="success" message={infoMessage} style={styles.banner} /> : null}
-      {errorMessage ? <Banner tone="danger" message={errorMessage} style={styles.banner} /> : null}
+      {infoMessage ? (
+        <Banner tone="success" message={infoMessage} style={styles.banner} />
+      ) : null}
+      {errorMessage ? (
+        <Banner tone="danger" message={errorMessage} style={styles.banner} />
+      ) : null}
 
-      <Card>
-        <View style={styles.fields}>
-          <Input
-            label="Email"
-            iconLeft="mail-outline"
-            value={email}
-            onChangeText={setEmail}
-            placeholder="nama@email.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="email"
-            editable={!submitting && step === 'request'}
-          />
+      <View style={styles.fields}>
+        <AuthPillInput
+          label="Alamat email"
+          iconLeft="mail-outline"
+          value={email}
+          onChangeText={setEmail}
+          placeholder="nama@email.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          editable={!submitting && step === 'request'}
+          accessibilityLabel="Alamat email pemulihan"
+        />
 
-          {step === 'reset' ? (
-            <>
-              <OtpInput
-                label="Kode pemulihan"
-                value={code}
-                onChangeText={(val) => setCode(val.replace(/\D/g, '').slice(0, 6))}
-                editable={!submitting}
-                accessibilityLabel="Kode pemulihan 6 angka"
-              />
-              <Input
-                label="Kata sandi baru"
-                iconLeft="lock-closed-outline"
-                secure
-                helper="Minimal 8 karakter."
-                value={newPassword}
-                onChangeText={setNewPassword}
-                placeholder="Buat kata sandi baru"
-                autoCapitalize="none"
-                autoComplete="new-password"
-                textContentType="newPassword"
-                editable={!submitting}
-              />
-            </>
-          ) : null}
-        </View>
+        {step === 'reset' ? (
+          <>
+            <OtpInput
+              label="Kode pemulihan"
+              value={code}
+              onChangeText={(val) => setCode(val.replace(/\D/g, '').slice(0, 6))}
+              editable={!submitting}
+              accessibilityLabel="Kode pemulihan 6 angka"
+            />
+            <AuthPillInput
+              label="Kata sandi baru"
+              iconLeft="lock-closed-outline"
+              secure
+              helper="Minimal 8 karakter."
+              value={newPassword}
+              onChangeText={setNewPassword}
+              placeholder="Buat kata sandi baru"
+              autoCapitalize="none"
+              autoComplete="new-password"
+              textContentType="newPassword"
+              editable={!submitting}
+              accessibilityLabel="Kata sandi baru"
+            />
+          </>
+        ) : null}
+      </View>
 
-        {step === 'request' ? (
-          <Button
-            label="Kirim kode pemulihan"
-            size="l"
-            onPress={() => {
-              void handleSendRecoveryCode();
-            }}
-            loading={submitting}
-            disabled={isActionDisabled}
-            accessibilityLabel="Kirim kode pemulihan ke email"
-            style={styles.primaryButton}
-          />
-        ) : (
-          <Button
-            label="Simpan kata sandi baru"
-            size="l"
-            onPress={() => {
-              void handleVerifyAndUpdatePassword();
-            }}
-            loading={submitting}
-            disabled={isActionDisabled}
-            accessibilityLabel="Simpan kata sandi baru"
-            style={styles.primaryButton}
-          />
-        )}
-      </Card>
+      {step === 'request' ? (
+        <AuthGradientButton
+          label="Kirim Kode Pemulihan"
+          onPress={() => {
+            void handleSendRecoveryCode();
+          }}
+          loading={submitting}
+          disabled={isActionDisabled}
+          accessibilityLabel="Kirim kode pemulihan ke email"
+          style={styles.primaryButton}
+        />
+      ) : (
+        <AuthGradientButton
+          label="Simpan Kata Sandi Baru"
+          onPress={() => {
+            void handleVerifyAndUpdatePassword();
+          }}
+          loading={submitting}
+          disabled={isActionDisabled}
+          accessibilityLabel="Simpan kata sandi baru"
+          style={styles.primaryButton}
+        />
+      )}
 
       {step === 'reset' ? (
-        <Button
-          label={cooldown > 0 ? `Kirim ulang kode dalam ${cooldown} dtk` : 'Kirim ulang kode'}
-          variant="ghost"
-          iconLeft={cooldown > 0 ? 'time-outline' : 'refresh'}
+        <PressableScale
           onPress={() => {
             void handleSendRecoveryCode();
           }}
           disabled={isResendDisabled}
+          scaleTo={0.96}
+          accessibilityRole="button"
           accessibilityLabel="Kirim ulang kode pemulihan"
-          accessibilityHint={cooldown > 0 ? `Tersedia dalam ${cooldown} detik` : undefined}
-          style={styles.resend}
-        />
+          accessibilityHint={
+            cooldown > 0 ? `Tersedia dalam ${cooldown} detik` : undefined
+          }
+          style={[
+            styles.resendBtn,
+            isResendDisabled ? styles.disabledOpacity : null,
+          ]}
+        >
+          <Icon
+            name={cooldown > 0 ? 'time-outline' : 'refresh'}
+            size={16}
+            color={cooldown > 0 ? theme.colors.slateText : theme.colors.accent}
+          />
+          <Text
+            style={[
+              styles.resendText,
+              cooldown > 0 ? styles.resendTextMuted : null,
+            ]}
+          >
+            {cooldown > 0
+              ? `Kirim ulang kode dalam ${cooldown} dtk`
+              : 'Kirim ulang kode'}
+          </Text>
+        </PressableScale>
       ) : null}
-    </Screen>
+    </AuthHeroLayout>
   );
 }
 
@@ -264,12 +286,29 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.lg,
   },
   fields: {
-    gap: theme.spacing.xl,
+    gap: 16,
   },
   primaryButton: {
     marginTop: theme.spacing.xl,
   },
-  resend: {
+  resendBtn: {
     marginTop: theme.spacing.md,
+    minHeight: theme.sizes.touchMin,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  resendText: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 14,
+    color: theme.colors.accent,
+    fontVariant: ['tabular-nums'],
+  },
+  resendTextMuted: {
+    color: theme.colors.slateText,
+  },
+  disabledOpacity: {
+    opacity: 0.55,
   },
 });

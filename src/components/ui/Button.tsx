@@ -21,7 +21,7 @@ import {
   Text,
   ViewStyle,
 } from 'react-native';
-import { colors, motion, radii, sizes, spacing, typography } from '@/lib/theme';
+import { colors, fonts, motion, radii, sizes, spacing } from '@/lib/theme';
 import { Icon, IconName } from './Icon';
 import { useReducedMotion } from './useReducedMotion';
 
@@ -189,20 +189,21 @@ const styles = StyleSheet.create({
     shadowOpacity: 0,
   },
   label: {
-    ...typography.bodyLgStrong,
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 15,
+    lineHeight: 21,
     textAlign: 'center',
   },
   labelLarge: {
-    ...typography.bodyLgStrong,
-    fontSize: 16,
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 15.5,
     lineHeight: 22,
     textAlign: 'center',
   },
   labelXL: {
-    ...typography.bodyLgStrong,
-    fontSize: 17,
-    fontWeight: '700',
-    lineHeight: 24,
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 16,
+    lineHeight: 22,
     textAlign: 'center',
   },
 });

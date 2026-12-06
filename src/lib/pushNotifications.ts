@@ -48,6 +48,9 @@ function resolveEasProjectId(): string | undefined {
  * Mengambil Expo Push Token perangkat fisik Android dan mendaftarkannya lewat RPC `register_push_token`.
  */
 export async function fetchAndRegisterExpoPushToken(): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    return null;
+  }
   await ensureAntreanNotificationChannel();
 
   if (!Device.isDevice) {
@@ -81,6 +84,9 @@ export async function fetchAndRegisterExpoPushToken(): Promise<string | null> {
  * melalui RPC `unregister_push_token`.
  */
 export async function unregisterCurrentPushToken(): Promise<void> {
+  if (Platform.OS === 'web') {
+    return;
+  }
   try {
     const storedToken = await AsyncStorage.getItem(PUSH_TOKEN_STORAGE_KEY);
     if (storedToken && storedToken.length >= 10) {

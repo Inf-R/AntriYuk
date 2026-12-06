@@ -1,16 +1,13 @@
-import React, { ComponentRef, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useMyBusiness, useUpdateBusiness } from '@/hooks/useMyBusiness';
 import { useOnline } from '@/hooks/useOnline';
@@ -23,22 +20,20 @@ import type { BusinessCategory } from '@/types/database';
 import {
   AnimatedSnackbar,
   CategoryIcon,
-  GLASS_TAB_BAR_HEIGHT,
-  GlassAmbientBackdrop,
-  GlassPanel,
+  Chip,
+  CobaltGradientButton,
+  CobaltPillInput,
+  CurvedCobaltHeader,
   Icon,
   PressableScale,
+  Skeleton,
   Stepper,
-  useReduceTransparency,
 } from '@/components/ui';
 
 const SNACKBAR_AUTO_HIDE_MS = 4000;
 
 export default function PengaturanUsahaScreen() {
-  const insets = useSafeAreaInsets();
-  const backdropRef = useRef<ComponentRef<typeof View> | null>(null);
   const { isOnline } = useOnline();
-  const reduceTransparency = useReduceTransparency();
 
   const {
     data: business,
@@ -53,9 +48,6 @@ export default function PengaturanUsahaScreen() {
   const [address, setAddress] = useState('');
   const [avgServiceMinutesText, setAvgServiceMinutesText] = useState('10');
   const [graceMinutesText, setGraceMinutesText] = useState('5');
-
-  const [nameFocused, setNameFocused] = useState(false);
-  const [addressFocused, setAddressFocused] = useState(false);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -80,11 +72,6 @@ export default function PengaturanUsahaScreen() {
     }, SNACKBAR_AUTO_HIDE_MS);
     return () => clearTimeout(timer);
   }, [successMessage]);
-
-  const floatingBottomClearance =
-    Math.max(insets.bottom, theme.spacing.md) +
-    GLASS_TAB_BAR_HEIGHT +
-    theme.spacing.xl;
 
   async function handleSave(): Promise<void> {
     setErrorMessage(null);
@@ -119,24 +106,16 @@ export default function PengaturanUsahaScreen() {
 
   if (isLoading) {
     return (
-      <View
-        style={styles.root}
-        accessibilityLabel="Memuat pengaturan usaha"
-      >
+      <View style={styles.root} accessibilityLabel="Memuat pengaturan usaha">
         <StatusBar style="light" />
-        <GlassAmbientBackdrop backdropRef={backdropRef} />
-        <View
-          style={[
-            styles.skeletonWrap,
-            {
-              paddingTop: insets.top + theme.spacing.md,
-              paddingBottom: floatingBottomClearance,
-            },
-          ]}
-        >
-          <View style={styles.skeletonTitleBar} />
-          <View style={styles.skeletonCardLg} />
-          <View style={styles.skeletonCardMd} />
+        <CurvedCobaltHeader
+          title="Pengaturan"
+          titleAccent="Usaha"
+          subtitle="Kelola profil loket, estimasi waktu, dan QR antrean"
+        />
+        <View style={styles.bodyContent}>
+          <Skeleton width="100%" height={280} radius={24} />
+          <Skeleton width="100%" height={200} radius={24} />
         </View>
       </View>
     );
@@ -146,57 +125,39 @@ export default function PengaturanUsahaScreen() {
     return (
       <View style={styles.root}>
         <StatusBar style="light" />
-        <GlassAmbientBackdrop backdropRef={backdropRef} />
-        <View
-          style={[
-            styles.errorScreenWrap,
-            {
-              paddingTop: insets.top + theme.spacing.xl,
-              paddingBottom: floatingBottomClearance,
-            },
-          ]}
-        >
+        <CurvedCobaltHeader
+          title="Pengaturan"
+          titleAccent="Usaha"
+          subtitle="Kelola profil loket, estimasi waktu, dan QR antrean"
+        />
+        <View style={styles.bodyContent}>
           <OfflineBanner />
-          <GlassPanel
-            blurTarget={backdropRef}
-            variant="elevated"
-            radius={24}
-            padding={24}
-          >
-            <View style={styles.errorCardBody}>
-              <View style={styles.errorIconCircle}>
-                <Icon
-                  name="alert-circle-outline"
-                  size={28}
-                  color={theme.colors.glass.statusDangerAccent}
-                />
-              </View>
-              <Text style={styles.errorTitle} accessibilityRole="header">
-                Gagal Memuat Pengaturan
-              </Text>
-              <Text style={styles.errorDesc}>
-                {loadError
-                  ? getFriendlyErrorMessage(loadError)
-                  : 'Data usaha tidak ditemukan.'}
-              </Text>
-              <PressableScale
-                onPress={() => {
-                  void refetch();
-                }}
-                scaleTo={0.96}
-                accessibilityRole="button"
-                accessibilityLabel="Muat ulang pengaturan usaha"
-                style={styles.saveCtaPill}
-              >
-                <Icon
-                  name="refresh-outline"
-                  size={18}
-                  color={theme.colors.glass.ctaText}
-                />
-                <Text style={styles.saveCtaText}>Coba Lagi</Text>
-              </PressableScale>
+          <View style={styles.errorCard}>
+            <View style={styles.errorIconCircle}>
+              <Icon
+                name="alert-circle-outline"
+                size={28}
+                color={theme.colors.danger}
+              />
             </View>
-          </GlassPanel>
+            <Text style={styles.errorTitle} accessibilityRole="header">
+              Gagal Memuat Pengaturan
+            </Text>
+            <Text style={styles.errorDesc}>
+              {loadError
+                ? getFriendlyErrorMessage(loadError)
+                : 'Data usaha tidak ditemukan.'}
+            </Text>
+            <CobaltGradientButton
+              label="Coba Lagi"
+              iconLeft="refresh-outline"
+              onPress={() => {
+                void refetch();
+              }}
+              accessibilityLabel="Muat ulang pengaturan usaha"
+              style={styles.fullWidth}
+            />
+          </View>
         </View>
       </View>
     );
@@ -210,7 +171,6 @@ export default function PengaturanUsahaScreen() {
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
-      <GlassAmbientBackdrop backdropRef={backdropRef} />
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -218,75 +178,59 @@ export default function PengaturanUsahaScreen() {
       >
         <ScrollView
           style={styles.flex}
-          contentContainerStyle={[
-            styles.scrollContent,
-            {
-              paddingTop: insets.top + theme.spacing.md,
-              paddingBottom: floatingBottomClearance,
-            },
-          ]}
+          contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
         >
-          {/* HEADER EDITORIAL */}
-          <View style={styles.headerBlock}>
-            <Text style={styles.pageTitleMix} accessibilityRole="header">
-              Pengaturan{' '}
-              <Text style={styles.pageTitleSerif}>Usaha</Text>
-            </Text>
-            <Text style={styles.pageSubtitle} numberOfLines={1}>
-              Kelola profil loket, estimasi waktu, dan QR antrean
-            </Text>
-          </View>
+          {/* CURVED COBALT HEADER */}
+          <CurvedCobaltHeader
+            title="Pengaturan"
+            titleAccent="Usaha"
+            subtitle="Kelola profil loket, estimasi waktu, dan QR antrean"
+          />
 
-          <OfflineBanner />
+          <View style={styles.bodyContent}>
+            <OfflineBanner />
 
-          {errorMessage ? (
-            <View style={styles.errorBannerBox} accessibilityLiveRegion="polite">
-              <Icon
-                name="alert-circle"
-                size={18}
-                color={theme.colors.glass.statusDangerAccent}
-              />
-              <Text style={styles.errorBannerText}>{errorMessage}</Text>
-              <Pressable
-                onPress={() => setErrorMessage(null)}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Tutup pesan error"
+            {errorMessage ? (
+              <View
+                style={styles.errorBannerBox}
+                accessibilityLiveRegion="polite"
               >
                 <Icon
-                  name="close"
+                  name="alert-circle"
                   size={18}
-                  color={theme.colors.glass.statusDangerText}
+                  color={theme.colors.danger}
                 />
-              </Pressable>
-            </View>
-          ) : null}
+                <Text style={styles.errorBannerText}>{errorMessage}</Text>
+                <Pressable
+                  onPress={() => setErrorMessage(null)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup pesan error"
+                >
+                  <Icon
+                    name="close"
+                    size={18}
+                    color={theme.colors.statusInk.cancelled}
+                  />
+                </Pressable>
+              </View>
+            ) : null}
 
-          {/* PANEL 1: INFORMASI USAHA */}
-          <GlassPanel
-            blurTarget={backdropRef}
-            variant="elevated"
-            intensity={40}
-            radius={24}
-            padding={18}
-          >
-            <View style={styles.sectionBody}>
+            {/* PANEL 1: INFORMASI USAHA */}
+            <View style={styles.whiteCard}>
               <View style={styles.identityPreview}>
-                <View style={styles.identityIconGlass}>
+                <View style={styles.identityIconBubble}>
                   <CategoryIcon
                     category={category}
                     size={24}
-                    color={theme.colors.glass.textPrimary}
+                    color={theme.colors.primary}
                   />
                 </View>
                 <View style={styles.identityTexts}>
-                  <Text
-                    style={styles.previewStoreSerif}
-                    numberOfLines={1}
-                  >
+                  <Text style={styles.previewStoreName} numberOfLines={1}>
                     {name.trim() || 'Nama Usaha'}
                   </Text>
                   <Text style={styles.previewCategory}>
@@ -295,131 +239,48 @@ export default function PengaturanUsahaScreen() {
                 </View>
               </View>
 
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Nama Usaha</Text>
-                <View
-                  style={[
-                    styles.darkFieldShell,
-                    nameFocused ? styles.darkFieldShellFocused : null,
-                  ]}
-                >
-                  <Icon
-                    name="storefront-outline"
-                    size={18}
-                    color={
-                      nameFocused
-                        ? theme.colors.glass.textPrimary
-                        : theme.colors.glass.textMuted
-                    }
-                  />
-                  <TextInput
-                    value={name}
-                    onChangeText={setName}
-                    onFocus={() => setNameFocused(true)}
-                    onBlur={() => setNameFocused(false)}
-                    placeholder="Contoh: Klinik Pratama Sehat"
-                    placeholderTextColor={theme.colors.glass.textMuted}
-                    selectionColor={theme.colors.accent}
-                    cursorColor={theme.colors.glass.textPrimary}
-                    maxLength={80}
-                    editable={!isSaving}
-                    accessibilityLabel="Nama Usaha"
-                    style={styles.darkTextInput}
-                  />
-                </View>
-              </View>
+              <CobaltPillInput
+                label="Nama Usaha"
+                iconLeft="storefront-outline"
+                value={name}
+                onChangeText={setName}
+                placeholder="Contoh: Klinik Pratama Sehat"
+                maxLength={80}
+                editable={!isSaving}
+                accessibilityLabel="Nama Usaha"
+              />
 
               <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>Kategori Usaha</Text>
                 <View style={styles.chipsWrap}>
-                  {BUSINESS_CATEGORIES.map((item) => {
-                    const selected = category === item.value;
-                    return (
-                      <PressableScale
-                        key={item.value}
-                        onPress={() => setCategory(item.value)}
-                        disabled={isSaving}
-                        hitSlop={4}
-                        scaleTo={0.94}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Kategori ${item.label}`}
-                        accessibilityState={{ selected, disabled: isSaving }}
-                        style={[
-                          styles.categoryGlassChip,
-                          selected
-                            ? styles.categoryGlassChipActive
-                            : styles.categoryGlassChipInactive,
-                          isSaving ? styles.disabledOpacity : null,
-                        ]}
-                      >
-                        <CategoryIcon
-                          category={item.value}
-                          size={16}
-                          color={
-                            selected
-                              ? theme.colors.glass.ctaText
-                              : theme.colors.glass.textSecondary
-                          }
-                        />
-                        <Text
-                          style={[
-                            styles.categoryChipText,
-                            selected ? styles.categoryChipTextActive : null,
-                          ]}
-                        >
-                          {item.label}
-                        </Text>
-                      </PressableScale>
-                    );
-                  })}
+                  {BUSINESS_CATEGORIES.map((item) => (
+                    <Chip
+                      key={item.value}
+                      label={item.label}
+                      category={item.value}
+                      active={category === item.value}
+                      disabled={isSaving}
+                      onPress={() => setCategory(item.value)}
+                      accessibilityLabel={`Kategori ${item.label}`}
+                    />
+                  ))}
                 </View>
               </View>
 
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Alamat</Text>
-                <View
-                  style={[
-                    styles.darkFieldShell,
-                    addressFocused ? styles.darkFieldShellFocused : null,
-                  ]}
-                >
-                  <Icon
-                    name="location-outline"
-                    size={18}
-                    color={
-                      addressFocused
-                        ? theme.colors.glass.textPrimary
-                        : theme.colors.glass.textMuted
-                    }
-                  />
-                  <TextInput
-                    value={address}
-                    onChangeText={setAddress}
-                    onFocus={() => setAddressFocused(true)}
-                    onBlur={() => setAddressFocused(false)}
-                    placeholder="Alamat lengkap lokasi usaha"
-                    placeholderTextColor={theme.colors.glass.textMuted}
-                    selectionColor={theme.colors.accent}
-                    cursorColor={theme.colors.glass.textPrimary}
-                    maxLength={200}
-                    editable={!isSaving}
-                    accessibilityLabel="Alamat usaha"
-                    style={styles.darkTextInput}
-                  />
-                </View>
-              </View>
+              <CobaltPillInput
+                label="Alamat"
+                iconLeft="location-outline"
+                value={address}
+                onChangeText={setAddress}
+                placeholder="Alamat lengkap lokasi usaha"
+                maxLength={200}
+                editable={!isSaving}
+                accessibilityLabel="Alamat usaha"
+              />
             </View>
-          </GlassPanel>
 
-          {/* PANEL 2: PENGATURAN ANTREAN */}
-          <GlassPanel
-            blurTarget={backdropRef}
-            variant="default"
-            intensity={38}
-            radius={24}
-            padding={18}
-          >
-            <View style={styles.sectionBody}>
+            {/* PANEL 2: PENGATURAN ANTREAN */}
+            <View style={styles.whiteCard}>
               <View style={styles.sectionHeaderBlock}>
                 <Text style={styles.sectionHeading} accessibilityRole="header">
                   Pengaturan Antrean
@@ -431,7 +292,6 @@ export default function PengaturanUsahaScreen() {
               </View>
 
               <Stepper
-                variant="glass"
                 label="Rata-rata layanan"
                 valueText={avgServiceMinutesText}
                 onChangeText={setAvgServiceMinutesText}
@@ -443,7 +303,6 @@ export default function PengaturanUsahaScreen() {
               />
 
               <Stepper
-                variant="glass"
                 label="Masa tunggu panggilan"
                 valueText={graceMinutesText}
                 onChangeText={setGraceMinutesText}
@@ -454,25 +313,21 @@ export default function PengaturanUsahaScreen() {
                 disabled={isSaving}
               />
             </View>
-          </GlassPanel>
 
-          {/* PANEL 3: AKSES QR CODE LOKET */}
-          <GlassPanel
-            blurTarget={backdropRef}
-            variant="cobalt"
-            intensity={36}
-            radius={22}
-            padding={16}
-            onPress={() => setShowQrModal(true)}
-            disabled={isSaving}
-            accessibilityLabel="Tampilkan QR Code loket antrean usaha"
-          >
-            <View style={styles.qrRow}>
+            {/* PANEL 3: AKSES QR CODE LOKET */}
+            <PressableScale
+              onPress={() => setShowQrModal(true)}
+              disabled={isSaving}
+              scaleTo={0.98}
+              accessibilityRole="button"
+              accessibilityLabel="Tampilkan QR Code loket antrean usaha"
+              style={styles.qrCard}
+            >
               <View style={styles.qrIconBubble}>
                 <Icon
                   name="qr-code-outline"
-                  size={20}
-                  color={theme.colors.glass.textPrimary}
+                  size={21}
+                  color={theme.colors.primary}
                 />
               </View>
               <View style={styles.qrTexts}>
@@ -484,43 +339,22 @@ export default function PengaturanUsahaScreen() {
               <Icon
                 name="chevron-forward"
                 size={18}
-                color={theme.colors.glass.textSecondary}
+                color={theme.colors.primary}
               />
-            </View>
-          </GlassPanel>
+            </PressableScale>
 
-          {/* CTA SIMPAN PIL PUTIH */}
-          <PressableScale
-            onPress={() => {
-              void handleSave();
-            }}
-            disabled={isActionDisabled}
-            scaleTo={0.965}
-            pressedOpacity={0.92}
-            accessibilityRole="button"
-            accessibilityLabel="Simpan perubahan pengaturan usaha"
-            accessibilityState={{
-              disabled: isActionDisabled,
-              busy: isSaving,
-            }}
-            style={[
-              styles.saveCtaPill,
-              isActionDisabled && !isSaving ? styles.disabledOpacity : null,
-            ]}
-          >
-            {isSaving ? (
-              <ActivityIndicator color={theme.colors.glass.ctaText} />
-            ) : (
-              <>
-                <Icon
-                  name="checkmark-circle-outline"
-                  size={20}
-                  color={theme.colors.glass.ctaText}
-                />
-                <Text style={styles.saveCtaText}>Simpan Perubahan</Text>
-              </>
-            )}
-          </PressableScale>
+            {/* CTA SIMPAN GRADASI COBALT */}
+            <CobaltGradientButton
+              label="Simpan Perubahan"
+              iconLeft="checkmark-circle-outline"
+              onPress={() => {
+                void handleSave();
+              }}
+              loading={isSaving}
+              disabled={isActionDisabled}
+              accessibilityLabel="Simpan perubahan pengaturan usaha"
+            />
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -528,24 +362,11 @@ export default function PengaturanUsahaScreen() {
       {successMessage ? (
         <View
           pointerEvents="box-none"
-          style={[
-            styles.snackbarFloating,
-            {
-              bottom:
-                Math.max(insets.bottom, theme.spacing.md) +
-                GLASS_TAB_BAR_HEIGHT +
-                theme.spacing.md,
-            },
-          ]}
+          style={styles.snackbarFloating}
           accessibilityLiveRegion="polite"
           accessibilityRole="alert"
         >
-          <AnimatedSnackbar
-            style={[
-              styles.snackbarPill,
-              reduceTransparency ? styles.snackbarPillSolid : null,
-            ]}
-          >
+          <AnimatedSnackbar style={styles.snackbarPill}>
             <Icon
               name="checkmark-circle"
               size={18}
@@ -560,11 +381,7 @@ export default function PengaturanUsahaScreen() {
               accessibilityLabel="Tutup notifikasi"
               style={styles.snackbarClose}
             >
-              <Icon
-                name="close"
-                size={18}
-                color={theme.colors.glass.textPrimary}
-              />
+              <Icon name="close" size={18} color={theme.colors.white} />
             </PressableScale>
           </AnimatedSnackbar>
         </View>
@@ -585,118 +402,63 @@ export default function PengaturanUsahaScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: theme.colors.glass.backdropDeep,
+    backgroundColor: theme.colors.canvas,
   },
   flex: {
     flex: 1,
   },
-  pressedOpacity: {
-    opacity: 0.82,
+  fullWidth: {
+    width: '100%',
   },
-  disabledOpacity: {
-    opacity: 0.45,
+  scrollContent: {
+    paddingBottom: theme.spacing.xxl,
   },
-
-  /* ---- SKELETON ---- */
-  skeletonWrap: {
-    flex: 1,
+  bodyContent: {
     paddingHorizontal: theme.spacing.screen,
+    paddingTop: theme.spacing.lg,
     gap: theme.spacing.lg,
-  },
-  skeletonTitleBar: {
-    width: '54%',
-    height: 30,
-    borderRadius: theme.radii.sm,
-    backgroundColor: theme.colors.glass.surfaceElevated,
-  },
-  skeletonCardLg: {
-    width: '100%',
-    height: 290,
-    borderRadius: 24,
-    backgroundColor: theme.colors.glass.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.border,
-  },
-  skeletonCardMd: {
-    width: '100%',
-    height: 210,
-    borderRadius: 24,
-    backgroundColor: theme.colors.glass.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.border,
   },
 
   /* ---- ERROR ---- */
-  errorScreenWrap: {
-    flex: 1,
-    paddingHorizontal: theme.spacing.screen,
-    justifyContent: 'center',
-    gap: theme.spacing.lg,
-  },
-  errorCardBody: {
+  errorCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: 24,
+    padding: 24,
     alignItems: 'center',
     gap: theme.spacing.md,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSoft,
+    ...theme.shadows.soft,
   },
   errorIconCircle: {
     width: 56,
     height: 56,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.statusDangerBg,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.statusDangerBorder,
+    backgroundColor: theme.colors.status.cancelled.background,
     alignItems: 'center',
     justifyContent: 'center',
   },
   errorTitle: {
     fontFamily: theme.fonts.sansBold,
-    fontSize: 19,
-    lineHeight: 26,
-    color: theme.colors.glass.textPrimary,
+    fontSize: 18,
+    color: theme.colors.ink,
     textAlign: 'center',
   },
   errorDesc: {
     fontFamily: theme.fonts.sansRegular,
-    fontSize: 14,
+    fontSize: 13.5,
     lineHeight: 20,
-    color: theme.colors.glass.textSecondary,
+    color: theme.colors.slateText,
     textAlign: 'center',
   },
-
-  /* ---- SCROLL & HEADER ---- */
-  scrollContent: {
-    paddingHorizontal: theme.spacing.screen,
-    gap: theme.spacing.lg,
-  },
-  headerBlock: {
-    gap: 2,
-  },
-  pageTitleMix: {
-    fontFamily: theme.fonts.sansBold,
-    fontSize: 24,
-    lineHeight: 32,
-    color: theme.colors.glass.textPrimary,
-  },
-  pageTitleSerif: {
-    fontFamily: theme.fonts.serifItalic,
-    fontSize: 31,
-    color: theme.colors.glass.textPrimary,
-  },
-  pageSubtitle: {
-    fontFamily: theme.fonts.sansMedium,
-    fontSize: 13,
-    lineHeight: 18,
-    color: theme.colors.glass.textSecondary,
-  },
-
-  /* ---- ERROR INLINE ---- */
   errorBannerBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
-    backgroundColor: theme.colors.glass.statusDangerBg,
+    backgroundColor: theme.colors.status.cancelled.background,
     borderWidth: 1,
-    borderColor: theme.colors.glass.statusDangerBorder,
-    borderRadius: theme.radii.tile,
+    borderColor: theme.colors.dangerBorderSoft,
+    borderRadius: 16,
     paddingHorizontal: theme.spacing.md + 2,
     paddingVertical: theme.spacing.md,
   },
@@ -705,12 +467,18 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.sansMedium,
     fontSize: 13,
     lineHeight: 18,
-    color: theme.colors.glass.statusDangerText,
+    color: theme.colors.statusInk.cancelled,
   },
 
-  /* ---- FORM SECTIONS ---- */
-  sectionBody: {
+  /* ---- WHITE CARDS ---- */
+  whiteCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: 24,
+    padding: 18,
     gap: theme.spacing.lg,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSoft,
+    ...theme.shadows.soft,
   },
   identityPreview: {
     flexDirection: 'row',
@@ -718,15 +486,13 @@ const styles = StyleSheet.create({
     gap: theme.spacing.md,
     paddingBottom: theme.spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: theme.colors.glass.divider,
+    borderBottomColor: theme.colors.borderSoft,
   },
-  identityIconGlass: {
+  identityIconBubble: {
     width: 50,
     height: 50,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.statusCobaltBg,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.statusCobaltBorder,
+    backgroundColor: theme.colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -734,31 +500,33 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 1,
   },
-  previewStoreSerif: {
-    fontFamily: theme.fonts.serifItalic,
-    fontSize: 26,
-    lineHeight: 31,
-    color: theme.colors.glass.textPrimary,
+  previewStoreName: {
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 18,
+    lineHeight: 24,
+    letterSpacing: -0.3,
+    color: theme.colors.ink,
   },
   previewCategory: {
-    fontFamily: theme.fonts.sansMedium,
+    fontFamily: theme.fonts.sansSemiBold,
     fontSize: 12,
-    color: theme.colors.glass.textSecondary,
+    color: theme.colors.accent,
   },
   sectionHeaderBlock: {
     gap: 3,
   },
   sectionHeading: {
-    fontFamily: theme.fonts.sansBold,
-    fontSize: 17,
-    lineHeight: 23,
-    color: theme.colors.glass.textPrimary,
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 18,
+    lineHeight: 24,
+    letterSpacing: -0.3,
+    color: theme.colors.ink,
   },
   sectionCaption: {
     fontFamily: theme.fonts.sansRegular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: theme.colors.glass.textSecondary,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: theme.colors.slateText,
   },
   fieldGroup: {
     gap: theme.spacing.sm,
@@ -767,79 +535,34 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.sansSemiBold,
     fontSize: 13,
     lineHeight: 18,
-    color: theme.colors.glass.textPrimary,
-  },
-  darkFieldShell: {
-    minHeight: theme.sizes.inputHeight,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm + 2,
-    backgroundColor: theme.colors.glass.surfaceMuted,
-    borderRadius: theme.radii.input,
-    borderWidth: 1.5,
-    borderColor: theme.colors.glass.border,
-    paddingHorizontal: theme.spacing.md + 2,
-  },
-  darkFieldShellFocused: {
-    borderColor: theme.colors.glass.borderHighlight,
-    backgroundColor: theme.colors.glass.surfaceElevated,
-  },
-  darkTextInput: {
-    flex: 1,
-    minHeight: theme.sizes.inputHeight - 4,
-    fontFamily: theme.fonts.sansMedium,
-    fontSize: 15,
-    lineHeight: 20,
-    color: theme.colors.glass.textPrimary,
-    paddingVertical: 0,
+    color: theme.colors.slateText,
+    marginLeft: 6,
   },
   chipsWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: theme.spacing.sm,
   },
-  categoryGlassChip: {
-    minHeight: 40,
-    paddingHorizontal: theme.spacing.md + 2,
-    paddingVertical: theme.spacing.xs + 2,
-    borderRadius: theme.radii.pill,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  categoryGlassChipActive: {
-    backgroundColor: theme.colors.glass.ctaSurface,
-    borderColor: theme.colors.glass.ctaSurface,
-  },
-  categoryGlassChipInactive: {
-    backgroundColor: theme.colors.glass.surfaceMuted,
-    borderColor: theme.colors.glass.border,
-  },
-  categoryChipText: {
-    fontFamily: theme.fonts.sansSemiBold,
-    fontSize: 13,
-    color: theme.colors.glass.textPrimary,
-  },
-  categoryChipTextActive: {
-    color: theme.colors.glass.ctaText,
-  },
 
-  /* ---- QR ROW ---- */
-  qrRow: {
+  /* ---- QR CARD ---- */
+  qrCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.md,
+    backgroundColor: theme.colors.primarySoft,
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: theme.colors.statusBorder.info,
   },
   qrIconBubble: {
-    width: 44,
-    height: 44,
+    width: 46,
+    height: 46,
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.surfaceElevated,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.borderHighlight,
+    backgroundColor: theme.colors.white,
     alignItems: 'center',
     justifyContent: 'center',
+    ...theme.shadows.soft,
   },
   qrTexts: {
     flex: 1,
@@ -848,32 +571,13 @@ const styles = StyleSheet.create({
   qrTitle: {
     fontFamily: theme.fonts.sansBold,
     fontSize: 15,
-    color: theme.colors.glass.textPrimary,
+    color: theme.colors.primary,
   },
   qrSubtitle: {
     fontFamily: theme.fonts.sansRegular,
     fontSize: 12,
     lineHeight: 17,
-    color: theme.colors.glass.textSecondary,
-  },
-
-  /* ---- SAVE CTA ---- */
-  saveCtaPill: {
-    minHeight: 54,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.glass.ctaSurface,
-    paddingHorizontal: theme.spacing.xl,
-    paddingVertical: theme.spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: theme.spacing.sm,
-    ...theme.shadows.soft,
-  },
-  saveCtaText: {
-    fontFamily: theme.fonts.sansBold,
-    fontSize: 15,
-    color: theme.colors.glass.ctaText,
+    color: theme.colors.slateText,
   },
 
   /* ---- SNACKBAR ---- */
@@ -881,33 +585,29 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: theme.spacing.screen,
     right: theme.spacing.screen,
+    bottom: theme.spacing.md,
   },
   snackbarPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.sm + 2,
-    backgroundColor: theme.colors.glass.tabBarSurface,
-    borderWidth: 1,
-    borderColor: theme.colors.glass.borderHighlight,
-    borderRadius: theme.radii.button,
-    paddingLeft: theme.spacing.lg,
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.ink,
+    borderRadius: theme.radii.pill,
+    paddingLeft: theme.spacing.md + 2,
     paddingRight: theme.spacing.sm,
-    paddingVertical: theme.spacing.sm + 2,
+    paddingVertical: theme.spacing.sm + 4,
     ...theme.shadows.raised,
-  },
-  snackbarPillSolid: {
-    backgroundColor: theme.colors.glass.surfaceSolid,
   },
   snackbarText: {
     flex: 1,
     fontFamily: theme.fonts.sansMedium,
     fontSize: 13,
     lineHeight: 18,
-    color: theme.colors.glass.textPrimary,
+    color: theme.colors.white,
   },
   snackbarClose: {
-    width: 36,
-    height: 36,
+    width: 32,
+    height: 32,
     borderRadius: theme.radii.pill,
     alignItems: 'center',
     justifyContent: 'center',

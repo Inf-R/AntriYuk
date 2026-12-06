@@ -11,16 +11,14 @@ import { BUSINESS_CATEGORIES } from '@/lib/validation';
 import { theme } from '@/lib/theme';
 import {
   Banner,
-  Button,
-  Card,
-  CategoryTile,
+  CategoryIcon,
+  CobaltGradientButton,
+  CurvedCobaltHeader,
   EmptyState,
   FadeInView,
   Icon,
-  IconButton,
   ListRow,
-  Screen,
-  ScreenHeader,
+  PressableScale,
   Skeleton,
   StatusPill,
 } from '@/components/ui';
@@ -48,62 +46,73 @@ export default function DetailUsahaScreen() {
 
   if (isLoading) {
     return (
-      <Screen
-        edges={['top', 'left', 'right', 'bottom']}
-        header={
-          <ScreenHeader
-            title="Detail Usaha"
-            onBack={handleBack}
-            backAccessibilityLabel="Kembali ke daftar usaha"
-          />
-        }
-      >
-        <StatusBar style="dark" />
-        <Card style={styles.skeletonCard}>
-          <Skeleton width={64} height={64} radius={theme.radii.card} />
-          <Skeleton width="70%" height={24} />
-          <Skeleton width="50%" height={16} />
-          <Skeleton width="100%" height={76} radius={theme.radii.tile} />
-        </Card>
-      </Screen>
+      <View style={styles.root}>
+        <StatusBar style="light" />
+        <CurvedCobaltHeader
+          title="Detail"
+          titleAccent="Usaha"
+          onBack={handleBack}
+          backAccessibilityLabel="Kembali ke daftar usaha"
+        />
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.loadingWrap}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.whiteCard}>
+            <Skeleton width={64} height={64} radius={20} />
+            <Skeleton width="70%" height={24} />
+            <Skeleton width="50%" height={16} />
+            <Skeleton width="100%" height={76} radius={16} />
+          </View>
+        </ScrollView>
+      </View>
     );
   }
 
   if (error || !data) {
     return (
-      <Screen
-        edges={['top', 'left', 'right', 'bottom']}
-        header={
-          <ScreenHeader
-            title="Detail Usaha"
-            onBack={handleBack}
-            backAccessibilityLabel="Kembali ke daftar usaha"
-          />
-        }
-      >
-        <StatusBar style="dark" />
-        <OfflineBanner />
-        <Card>
-          <EmptyState
-            illustration="empty"
-            title="Gagal Memuat Detail Usaha"
-            description={
-              error
-                ? getFriendlyErrorMessage(error)
-                : 'Data usaha tidak ditemukan.'
-            }
-            actionLabel="Coba Lagi"
-            onAction={() => {
-              void refetch();
-            }}
-          />
-        </Card>
-      </Screen>
+      <View style={styles.root}>
+        <StatusBar style="light" />
+        <CurvedCobaltHeader
+          title="Detail"
+          titleAccent="Usaha"
+          onBack={handleBack}
+          backAccessibilityLabel="Kembali ke daftar usaha"
+        />
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.loadingWrap}
+          showsVerticalScrollIndicator={false}
+        >
+          <OfflineBanner />
+          <View style={styles.whiteCard}>
+            <EmptyState
+              illustration="empty"
+              title="Gagal Memuat Detail Usaha"
+              description={
+                error
+                  ? getFriendlyErrorMessage(error)
+                  : 'Data usaha tidak ditemukan.'
+              }
+              actionLabel="Coba Lagi"
+              onAction={() => {
+                void refetch();
+              }}
+            />
+          </View>
+        </ScrollView>
+      </View>
     );
   }
 
-  const { business, waitingCount, currentNumber, sessionStatus, hasActiveTicketHere } =
-    data;
+  const {
+    business,
+    waitingCount,
+    currentNumber,
+    sessionStatus,
+    hasActiveTicketHere,
+  } = data;
   const isQueueOpen = sessionStatus === 'open' && business.is_queue_open;
   const isSubmitting = takeTicketMutation.isPending;
   const canTakeTicket =
@@ -148,28 +157,21 @@ export default function DetailUsahaScreen() {
           />
         }
       >
-        {/* Blok Hero #2B2D42 (ink) */}
-        <View
-          style={[
-            styles.hero,
-            { paddingTop: insets.top + theme.spacing.sm },
-          ]}
+        {/* CURVED COBALT HERO BANNER */}
+        <CurvedCobaltHeader
+          onBack={handleBack}
+          backAccessibilityLabel="Kembali ke daftar usaha"
+          rightSlot={<StatusPill status={isQueueOpen ? 'open' : 'closed'} />}
+          overlapBottom={HERO_OVERLAP}
         >
-          <View style={styles.heroTopBar}>
-            <IconButton
-              icon="chevron-back"
-              onPress={handleBack}
-              accessibilityLabel="Kembali ke daftar usaha"
-            />
-            <StatusPill status={isQueueOpen ? 'open' : 'closed'} />
-          </View>
-
           <View style={styles.heroBody}>
-            <CategoryTile
-              category={business.category}
-              size={64}
-              iconSize={32}
-            />
+            <View style={styles.heroCategoryBubble}>
+              <CategoryIcon
+                category={business.category}
+                size={30}
+                color={theme.colors.primary}
+              />
+            </View>
             <View style={styles.heroTexts}>
               <Text style={styles.heroCategory}>{categoryLabel}</Text>
               <Text style={styles.heroTitle} accessibilityRole="header">
@@ -185,13 +187,13 @@ export default function DetailUsahaScreen() {
               </View>
             </View>
           </View>
-        </View>
+        </CurvedCobaltHeader>
 
         <FadeInView style={styles.bodyContent}>
           <OfflineBanner />
 
-          {/* Kartu 4 Metrik Sejajar */}
-          <Card style={styles.metricsCard} padding="md">
+          {/* Kartu 4 Metrik Sejajar (Overlap ke lengkungan Cobalt Hero) */}
+          <View style={styles.metricsCard}>
             <View style={styles.metricsRow}>
               <View
                 style={styles.metricCol}
@@ -251,10 +253,10 @@ export default function DetailUsahaScreen() {
                 </Text>
               </View>
             </View>
-          </Card>
+          </View>
 
           {/* Informasi Usaha & Ketentuan Antrean */}
-          <Card>
+          <View style={styles.whiteCard}>
             <Text style={styles.infoHeading} accessibilityRole="header">
               Informasi Antrean
             </Text>
@@ -275,11 +277,9 @@ export default function DetailUsahaScreen() {
               title="Lokasi Usaha"
               subtitle={addressText}
             />
-          </Card>
+          </View>
 
-          {actionError ? (
-            <Banner tone="danger" message={actionError} />
-          ) : null}
+          {actionError ? <Banner tone="danger" message={actionError} /> : null}
         </FadeInView>
       </ScrollView>
 
@@ -314,9 +314,8 @@ export default function DetailUsahaScreen() {
           </View>
         ) : null}
 
-        <Button
-          label="Ambil Nomor"
-          size="l"
+        <CobaltGradientButton
+          label="Ambil Nomor Antrean"
           iconLeft="ticket-outline"
           onPress={() => {
             void handleTakeTicket();
@@ -327,13 +326,20 @@ export default function DetailUsahaScreen() {
         />
 
         {hasActiveTicketHere ? (
-          <Button
-            label="Lihat Tiket Saya"
-            variant="secondary"
-            iconRight="arrow-forward"
+          <PressableScale
             onPress={() => router.navigate('/(pelanggan)/tiket')}
+            scaleTo={0.97}
+            accessibilityRole="button"
             accessibilityLabel="Lihat tiket saya"
-          />
+            style={styles.secondaryBarBtn}
+          >
+            <Text style={styles.secondaryBarBtnText}>Lihat Tiket Saya</Text>
+            <Icon
+              name="arrow-forward"
+              size={17}
+              color={theme.colors.primary}
+            />
+          </PressableScale>
         ) : null}
       </View>
     </View>
@@ -348,45 +354,46 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
-  scrollContent: {
-    paddingBottom: theme.spacing.xxl,
-  },
-  skeletonCard: {
-    gap: theme.spacing.md,
-  },
-  hero: {
-    backgroundColor: theme.colors.ink,
-    borderBottomLeftRadius: theme.radii.sheet,
-    borderBottomRightRadius: theme.radii.sheet,
+  loadingWrap: {
     paddingHorizontal: theme.spacing.screen,
-    paddingBottom: theme.spacing.xl + HERO_OVERLAP,
+    paddingTop: theme.spacing.lg,
     gap: theme.spacing.lg,
   },
-  heroTopBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  scrollContent: {
+    paddingBottom: theme.spacing.xxl,
   },
   heroBody: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.lg,
+    marginTop: theme.spacing.xs,
+  },
+  heroCategoryBubble: {
+    width: 62,
+    height: 62,
+    borderRadius: 20,
+    backgroundColor: theme.colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...theme.shadows.soft,
   },
   heroTexts: {
     flex: 1,
-    gap: 4,
+    gap: 3,
   },
   heroCategory: {
-    ...theme.typography.captionStrong,
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 11.5,
     color: theme.colors.primarySoft,
     textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
   },
   heroTitle: {
-    ...theme.typography.title,
-    fontSize: 24,
-    lineHeight: 30,
-    color: theme.colors.onInk,
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 23,
+    lineHeight: 29,
+    letterSpacing: -0.45,
+    color: theme.colors.white,
   },
   heroAddressRow: {
     flexDirection: 'row',
@@ -395,7 +402,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   heroAddress: {
-    ...theme.typography.body,
+    fontFamily: theme.fonts.sansRegular,
+    fontSize: 13.5,
+    lineHeight: 20,
     color: theme.colors.onInkSecondary,
     flex: 1,
   },
@@ -405,6 +414,21 @@ const styles = StyleSheet.create({
   },
   metricsCard: {
     marginTop: -HERO_OVERLAP,
+    backgroundColor: theme.colors.white,
+    borderRadius: 24,
+    padding: theme.spacing.md + 2,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSoft,
+    ...theme.shadows.raised,
+  },
+  whiteCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: 24,
+    padding: theme.spacing.lg,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSoft,
+    gap: theme.spacing.xs,
+    ...theme.shadows.soft,
   },
   metricsRow: {
     flexDirection: 'row',
@@ -419,9 +443,9 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   metricValue: {
-    ...theme.typography.subtitle,
+    fontFamily: theme.fonts.sansExtraBold,
     fontSize: 22,
-    fontWeight: '800',
+    lineHeight: 28,
     color: theme.colors.ink,
     fontVariant: ['tabular-nums'],
     textAlign: 'center',
@@ -430,13 +454,15 @@ const styles = StyleSheet.create({
     color: theme.colors.primary,
   },
   metricUnit: {
-    ...theme.typography.captionStrong,
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 12,
     color: theme.colors.slateText,
   },
   metricLabel: {
-    ...theme.typography.caption,
-    fontSize: 12,
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 11.5,
     lineHeight: 15,
+    color: theme.colors.slateText,
     textAlign: 'center',
   },
   metricDivider: {
@@ -445,20 +471,23 @@ const styles = StyleSheet.create({
     marginVertical: theme.spacing.xs,
   },
   infoHeading: {
-    ...theme.typography.subtitle,
-    fontSize: 17,
+    fontFamily: theme.fonts.sansSemiBold,
+    fontSize: 18,
+    lineHeight: 24,
+    letterSpacing: -0.3,
+    color: theme.colors.ink,
     marginBottom: theme.spacing.xs,
   },
   bottomBar: {
     backgroundColor: theme.colors.white,
     paddingHorizontal: theme.spacing.screen,
     paddingTop: theme.spacing.md,
-    borderTopLeftRadius: theme.radii.card,
-    borderTopRightRadius: theme.radii.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     borderTopWidth: 1,
     borderTopColor: theme.colors.borderSoft,
     gap: theme.spacing.sm,
-    ...theme.shadows.soft,
+    ...theme.shadows.raised,
   },
   disabledHintRow: {
     flexDirection: 'row',
@@ -468,9 +497,24 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   disabledHintText: {
-    ...theme.typography.caption,
+    fontFamily: theme.fonts.sansMedium,
+    fontSize: 12,
     color: theme.colors.slateText,
     textAlign: 'center',
     flex: 1,
+  },
+  secondaryBarBtn: {
+    minHeight: 48,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.primarySoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+  },
+  secondaryBarBtnText: {
+    fontFamily: theme.fonts.sansBold,
+    fontSize: 14.5,
+    color: theme.colors.primary,
   },
 });

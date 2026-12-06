@@ -10,6 +10,12 @@ export default function ProfilPelangganScreen() {
       dangerTitle="Zona Berbahaya"
       dangerDescription="Menghapus akun akan menghapus profil, seluruh riwayat tiket antrean, serta token notifikasi Anda secara permanen."
       dangerButtonA11y="Hapus akun secara permanen"
+      deleteTriggerLabel="Hapus Akun Saya"
+      deleteImpactPoints={[
+        'Profil pelanggan & akses login',
+        'Seluruh riwayat tiket antrean Anda',
+        'Token notifikasi & cache perangkat',
+      ]}
       modalDeleteTitle="Hapus Akun Permanen?"
       modalDeleteDescription="Tindakan ini tidak dapat dibatalkan. Seluruh data profil, tiket antrean, dan cache di perangkat ini akan dihapus selamanya."
     />

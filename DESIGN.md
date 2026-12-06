@@ -220,17 +220,18 @@ components:
 
 ## Overview
 
-**Creative North Star: "The Civic Counter — Crisp, Calm Queue Clarity"**
+**Creative North Star: "Curved Cobalt Hero — Crisp, Calm Queue Clarity"**
 
-AntriYuk is a real-time digital queue mobile application built with React Native and Expo Router for two distinct daily operators: customers waiting remotely for clinics, barbershops, workshops, or eateries, and UMKM business owners running live service counters. Its visual language operates in **Operate** mode: immediate number legibility from arm's length, unmistakable queue status at a glance, and calm structural order that replaces crowded waiting rooms with dependable digital cadence.
+AntriYuk is a real-time digital queue mobile application built with React Native and Expo Router for two distinct daily operators: customers waiting remotely for clinics, barbershops, workshops, or eateries, and UMKM business owners running live service counters. Its visual language unifies **every route** (Auth, Splash, Customer, Owner, and Shared pages) under one cohesive bright visual system: a full-bleed **Curved Cobalt Hero Banner** (`Deep Cobalt #063C92` → `Vivid Cobalt #326DDA` with `30–34px` lower corner curvature and subtle translucent glow orb) flowing into a crisp **Pure White `#FFFFFF` / Ice Canvas `#EDF2F4`** content canvas with elevated white cards, pill inputs, horizontal Cobalt gradient CTAs, and a clean white docked bottom navigation bar.
 
-The surface architecture pairs a cool, low-glare ice-tinted canvas (`#EDF2F4`) with crisp pure-white elevated cards (`#FFFFFF`) and high-authority Cobalt blue accents (`#063C92` and `#326DDA`). On the owner's live counter console, a solid Charcoal Ink (`#2B2D42`) command header anchors operational focus without shifting the entire application into dark mode. Every component is engineered around Android/iOS native ergonomics: generous `>= 48dp` touch targets, `tabular-nums` alignment on live queue counters, WCAG AA text contrast (`>= 4.5:1`), and clean geometric vector iconography without decorative clutter or raw emojis.
+Every component is engineered around Android/iOS/Web ergonomics: generous `>= 48dp` touch targets, `tabular-nums` alignment on live queue counters, WCAG AA text contrast (`>= 4.5:1`), `Plus Jakarta Sans` + `Instrument Serif Italic` editorial typography, and tactile `useNativeDriver: true` micro-animations honoring `useReducedMotion`.
 
 **Key Characteristics:**
-- **Locked Brand Identity:** Deep Cobalt (`#063C92`), Vivid Cobalt (`#326DDA`), Charcoal Ink (`#2B2D42`), and Ice Canvas (`#EDF2F4`) form the non-negotiable visual signature across both customer and owner surfaces.
+- **Locked Brand Identity:** Deep Cobalt (`#063C92`), Vivid Cobalt (`#326DDA`), Cobalt Mist (`#E4ECFB`), Charcoal Ink (`#2B2D42`), Cool Slate (`#5F6B80`), Muted Steel (`#8D99AE`), Ice Canvas (`#EDF2F4`), and Pure White (`#FFFFFF`) form the non-negotiable visual signature across both customer and owner surfaces.
+- **Unified Curved Cobalt Hero:** Every primary screen opens with `CurvedCobaltHeader` (or `AuthHeroLayout` with our custom 3D queue illustration on auth screens), anchoring role context, status badges, search pills, or date navigation above overlapping Pure White hero cards.
 - **Number-First Hierarchy:** Live queue numbers command the screen at `56px–72px` ExtraBold tabular figures so users read their turn in under a second.
 - **Icon + Text Semantic Pairing:** Every queue state combines a recognizable vector icon (`Ionicons` / `MaterialCommunityIcons`), tinted badge surface, and high-contrast label — never relying on color alone.
-- **Ergonomic Field Readiness:** Minimum `48dp` hit targets, `minHeight` containers resilient to 130% system font scaling, and `reduce-motion`-aware micro-interactions (`150ms–250ms`).
+- **Ergonomic Field Readiness:** Minimum `48dp` hit targets, `minHeight` containers resilient to 130% system font scaling, crisp Pure White bottom sheets replacing native `Alert.alert` for cross-platform reliability, and `reduce-motion`-aware micro-interactions (`150ms–340ms`).
 
 ## Colors
 
@@ -267,23 +268,17 @@ A disciplined cool-neutral and dual-cobalt palette anchored in `src/lib/theme.ts
 
 ## Typography
 
-**Display / Editorial Accent Font:** `Instrument Serif` (`InstrumentSerif_400Regular`, `InstrumentSerif_400Regular_Italic`) — used selectively for store names and editorial hero accents on glass surfaces.
-**Primary UI & Numeric Font:** `Plus Jakarta Sans` (`PlusJakartaSans_400Regular` .. `PlusJakartaSans_800ExtraBold`) on redesigned surfaces, with platform fallback `Roboto` (Android) / `System` (iOS) on legacy tokens.
-**Numeric Treatment:** `fontVariant: ['tabular-nums']` applied to all queue numbers, KPI counters, OTP digits, and chart axis labels.
-
-**Character:** Editorial warmth meets modern Indonesian craft (`Plus Jakarta Sans` by Tokotype paired with `Instrument Serif` Italic). Weight jumps (`800` for numbers, `700` for actions/headers, `500–600` for labels) deliver sharp hierarchy on both light canvas and dark frosted glass; on Android, explicit weighted family names omit redundant `fontWeight`/`fontStyle` props so custom faces render reliably.
+**Primary Single Typeface:** `Plus Jakarta Sans` (`PlusJakartaSans_400Regular` .. `PlusJakartaSans_800ExtraBold`, weights 400/500/600/700/800) — global default sans-serif typeface across every screen, header, card, input, button, badge, and chart, paired with `-webkit-font-smoothing: antialiased` on Web (`app/+html.tsx` & `app/_layout.tsx`).
+**Logo-Only Serif Accent:** `Instrument Serif Italic` (`InstrumentSerif_400Regular_Italic`, token `fonts.serifItalic`) — **strictly restricted** to the `"Yuk."` suffix of the `"AntriYuk."` brand logo on Login & Splash screens (`AuthChrome.tsx`, `app/index.tsx`, `app/usaha/[id].tsx`). Never applied to dynamic names, headings, business names, or section titles.
+**Numeric Treatment:** `fontVariant: ['tabular-nums']` applied to all live queue numbers, counters, KPIs, badges (`Terakhir #...`), timestamps, and chart axes.
 
 ### Hierarchy
-- **Display Hero** (`800`, `72px`, `line-height: 80px`, `letter-spacing: -1px`, `tabular-nums`): Primary active queue ticket number inside `TicketCard` and Owner Hero Card.
-- **Display** (`800`, `56px`, `line-height: 64px`, `letter-spacing: -0.5px`, `tabular-nums`; legacy alias `displayTicket` at `700`, `56px`): Secondary hero counters and large numeric readouts.
-- **Stat** (`800`, `32px`, `line-height: 38px`, `tabular-nums`; rendered `28px`/`34px` inside compact `StatTile`): Daily KPI counters on Owner Summary and queue metrics.
-- **Title** (`700`, `26px`, `line-height: 34px`, `letter-spacing: -0.2px`): Primary left-aligned screen headers and auth hero headlines.
-- **Heading** (`600`, `20px`, `line-height: 28px`; `700` when centered in `ScreenHeader`): Top navigation titles and major card headers.
-- **Subtitle** (`600`, `18px`, `line-height: 25px`): Section titles (`SectionTitle`), business names, and key card subheaders.
-- **Body Large & Strong** (`400` / `600`, `15px`, `line-height: 21px`): Primary UI body copy, input text, button labels (`16px` on `l`, `17px` bold on `xl`), and `ListRow` titles.
-- **Body & Body Bold** (`400` / `600`, `14px`, `line-height: 20px`): Standard card descriptions, banner messages, and compact metadata values.
-- **Label** (`600`, `13px`, `line-height: 18px`): Form field labels, `StatTile` labels, `StatusPill` medium text, and `Chip` labels (`14px`).
-- **Caption & Caption Strong** (`400` / `600`, `12px`, `line-height: 17px`): Timestamps, helper/error text, uppercase eyebrow tags (`letter-spacing: 0.6px`), and bottom-tab labels (`12px`/`16px`).
+- **Nomor Antrean Utama (`displayHero` / `display`)**: `48px–56px` (`54px` primary, `52px` secondary), Bold/ExtraBold (`700–800`), `leading-none` (`54–56px`), `tabular-nums`.
+- **Header / Greeting & Judul Halaman (`title`)**: `22px–24px` (`23px` default, `24px` welcome), Bold (`700`), tight tracking (`-0.02em` / `-0.45px`).
+- **Section Title (`subtitle`)**: `18px`, SemiBold (`600`), tight tracking (`-0.3px`).
+- **Card Title & Primary CTA (`subheading` / `bodyLgStrong`)**: `15px–16px`, SemiBold (`600`).
+- **Body Text, Input Field, & Alamat (`body` / `bodyLg`)**: `13px–14px`, Regular (`400`) or Medium (`500`), `line-height: 1.5` (`19.5px–21px`).
+- **Badge Status, Label Chip, & Bottom Navigation (`captionStrong`)**: `11.5px–12px`, Medium (`500`) or SemiBold (`600`).
 
 ### Named Rules
 - **The Tabular Counter Rule.** Every live queue number, countdown, KPI figure, OTP digit, and bar chart numeral must enable `tabular-nums` (`font-feature-settings: "tnum"`) so real-time updates never jitter horizontally.
@@ -350,17 +345,18 @@ Every interactive component in `src/components/ui/` follows a **tactile and conf
 - **OTP Input (`OtpInput`):** Six `58px`-tall visual boxes (`maxWidth: 52px`, `14px` radius) backed by a single transparent `TextInput` supporting SMS one-time-code paste; digits render at `24px` bold tabular `Deep Cobalt` with a `2x24px` `Vivid Cobalt` caret.
 
 ### Navigation
-- **Bottom Tab Bar (`BottomTabs`):** `Pure White` docked bar with `20px` top-left/top-right radius, `1px` `borderSoft` top stroke, `soft` shadow, and dynamic safe-area bottom inset. Houses 4 tabs for Customer (`Beranda`, `Antrean`, `Riwayat`, `Profil`) and 4 tabs for Owner (`Antrean`, `Ringkasan`, `Pengaturan`, `Profil`), auto-hiding on detail/onboarding routes (`usaha/[id]`, `onboarding`).
-- **Active vs. Inactive Tabs:** Active item displays a `24x3px` `Vivid Cobalt` top indicator bar, a `48x30px` `Cobalt Mist` (`#E4ECFB`) pill behind the `Deep Cobalt` filled icon, and `12px` bold `Deep Cobalt` label. Inactive item uses outline icon in `Muted Steel` and `500` weight `Cool Slate` label.
-- **Screen Header (`ScreenHeader`):** Centered (`20px` bold) or left-aligned (`26px` bold) title with optional uppercase eyebrow, `48x48` circular `Pure White` `IconButton` back control (`soft` shadow, `Cobalt Mist` press fill), and right action slot.
+- **Bottom Tab Bar (`BottomTabs`):** Unified `Pure White` docked bar (`24px` top-left/top-right radius, `1px` `borderSoft` top stroke, `raised` shadow, dynamic safe-area bottom inset) shared by BOTH Customer (`Beranda`, `Antrean`, `Riwayat`, `Profil`) and Owner (`Antrean`, `Ringkasan`, `Pengaturan`, `Profil`), auto-hiding on detail/onboarding routes (`usaha/[id]`, `onboarding`).
+- **Active vs. Inactive Tabs:** Active item displays a smoothly sliding `52x32px` `Cobalt Mist` (`#E4ECFB`) pill behind the `Deep Cobalt` filled icon (`useNativeDriver: true`), paired with `Plus Jakarta Sans Bold` (`11.5px`) `Deep Cobalt` label. Inactive items use outline icons in `Muted Steel` and `Plus Jakarta Sans Medium` `Cool Slate` labels.
+- **Curved Cobalt Header (`CurvedCobaltHeader` & `AuthHeroLayout`):** Full-bleed horizontal `CobaltGradientFill` (`#063C92` → `#326DDA`, `30–34px` bottom radius) with subtle translucent glow orb, mixed `Plus Jakarta Sans Bold` + `Instrument Serif Italic` title accents, translucent `40x40` circular navigation/action buttons (`48dp` hitbox), and optional `overlapBottom` elevation shelf for overlapping hero cards.
 
 ### Signature Components
-- **TicketCard:** The centerpiece of Customer Queue tracking. Pairs a business header (`44x44` `Cobalt Mist` storefront tile + `StatusPill`), a full-bleed `Deep Cobalt` (`#063C92`) banner displaying the `72px` ExtraBold `Pure White` ticket number, a `22px` notched dashed ticket perforation, a 3-column tabular metrics strip (`Di depan Anda`, `Estimasi`, `Sedang dilayani`), and an `Ice Canvas` update-time + defer-quota pill bar.
+- **CobaltChrome (`CobaltGradientFill`, `CurvedCobaltHeader`, `CobaltPillInput`, `CobaltGradientButton`):** Core unified primitives powering all Auth, Customer, Owner, and Shared screens — pill-shaped `Ice Canvas` inputs focusing to `Pure White` + `Vivid Cobalt` border, and pill-shaped horizontal Cobalt gradient CTAs with `PressableScale`.
+- **TicketCard:** The centerpiece of Customer Queue tracking. Pairs a business header (`44x44` circular `Cobalt Mist` storefront tile + `StatusPill`), a horizontal `CobaltGradientFill` banner displaying the `72px` ExtraBold `Pure White` ticket number, a `22px` notched dashed ticket perforation, a 3-column tabular metrics strip (`Di depan Anda`, `Estimasi`, `Sedang dilayani`), and an `Ice Canvas` update-time + defer-quota pill bar.
 - **StatusPill:** Compact capsule (`999px`) pairing a `12–14px` vector icon with accessible `statusInk` text across 9 queue states (`open`, `closed`, `waiting`, `almost`, `called`, `done`, `cancelled`, `no_show`, `expired`).
 - **Timeline:** Vertical 4-stage progress card (`Nomor diambil` → `Menunggu` → `Hampir giliran` → `Dipanggil`) with `26px` nodes (`Vivid Cobalt` checkmark for done, pulsing `Cobalt Mist` halo for current, `2px` `Muted Steel` ring for upcoming) and `2px` vertical rail connectors.
-- **StatTile & BarChart:** `StatTile` pairs a `40px` circular status-tinted icon badge with a `28px` ExtraBold tabular figure across 5 surface variants (`filledPrimary`, `filledAccent`, `tint`, `neutral`, `card`). `BarChart` renders pure-`View` rounded vertical bars (`6px` top radius) in `Deep Cobalt` (peak/highlight), `Vivid Cobalt` (active), and `Border Default` (zero) with tabular labels.
-- **CategoryTile & GeoIllustration:** `CategoryTile` frames 5 verified `MaterialCommunityIcons` business categories inside a `56x56` `Cobalt Mist` (`16px` radius) tile. `GeoIllustration` constructs pure-`View` geometric spot illustrations (`hero`, `empty`, `success`) exclusively from the locked palette with zero external image assets.
-- **GlassPanel & GlassTabBar (Owner Glass Counter):** Dark frosted glass surfaces built strictly from translucent tints/shades of the 8 locked colors over a `Charcoal Ink` (`#2B2D42` / `#1E2030`) backdrop with soft `Deep Cobalt` (`#063C92`) & `Vivid Cobalt` (`#326DDA`) ambient orbs. Uses `expo-blur` (`BlurView` + `BlurTargetView`, `dimezisBlurViewSdk31Plus`) on Android 12+/iOS/Web with graceful translucent fallback on older devices and opaque `#353852` fallback when OS Reduce Transparency is active. `GlassTabBar` renders a floating dark-glass capsule with a `Pure White` active indicator circle and `Deep Cobalt` active icon.
+- **MultiSeriesBarChart & TrendLineChart:** Light-surface animated analytics charts (`surface="light"` default) rendered inside Pure White cards with `borderSoft` gridlines, `useNativeDriver: true` staggered rising bar wave, GPU double-translation curtain left-to-right line sweep, gliding `Deep Cobalt` floating pill, and interactive column/day selection.
+- **White Bottom Sheets (`AnimatedSheetContent`) & `BusinessQrModal`:** Rounded `28px` Pure White sheets with soft drag handle, `CobaltPillInput` fields, `CobaltGradientButton` primary actions, and `AnimatedSnackbar` feedback — replacing native `Alert.alert` across Web, Android, and iOS.
+- **CategoryTile & 3D Queue Illustration:** `CategoryTile` frames 5 verified `MaterialCommunityIcons` business categories inside a `56x56` `Cobalt Mist` (`16px` radius) tile. `assets/images/auth-queue-3d.png` delivers our bespoke studio-clean 3D digital queue illustration for Auth and Splash surfaces.
 
 ## Do's and Don'ts
 
